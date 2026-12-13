@@ -44,7 +44,7 @@ describe('Auth API', () => {
       [{ email: 'asha@example.com', password: 'Secret123!' }, 'missing name'],
       [{ name: 'Asha', email: 'not-an-email', password: 'Secret123!' }, 'invalid email'],
       [{ name: 'Asha', email: 'asha@example.com', password: 'short' }, 'password under 8 chars'],
-    ])('rejects invalid input (%s / %s) with 400', async (body) => {
+    ])('rejects invalid input (%o, %s) with 400', async (body, _reason) => {
       const res = await request(app).post('/api/auth/register').send(body);
 
       expect(res.status).toBe(400);
