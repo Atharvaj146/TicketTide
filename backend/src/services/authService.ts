@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { ConflictError, UnauthorizedError } from '../errors.js';
-import type { Role, User, UserRepository } from '../repositories/userRepository.js';
+import type { Role, User, UserRepository, UserWithPassword } from '../repositories/userRepository.js';
 import type { LoginInput, RegisterInput } from '../validation/authSchemas.js';
 
 export interface AuthResult {
@@ -16,6 +16,9 @@ export interface TokenPayload {
 
 const BCRYPT_ROUNDS = 10;
 const TOKEN_TTL = '8h';
+
+/** Strips the password hash so it can never leak into a response. */
+const toPublicUser = ({ passwordHash: _hash, ...user }: UserWithPassword): User => user;
 
 export class AuthService {
   constructor(
@@ -40,17 +43,14 @@ export class AuthService {
     if (!found || !(await bcrypt.compare(input.password, found.passwordHash))) {
       throw new UnauthorizedError('INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }
-    const { passwordHash: _ignored, ...user } = found;
+    const user = toPublicUser(found);
     return { token: this.issueToken(user), user };
   }
 
   /** Creates the admin account if it does not already exist (used at startup and in tests). */
   async ensureAdmin(email: string, password: string, name = 'Administrator'): Promise<User> {
     const existing = this.users.findByEmail(email.toLowerCase());
-    if (existing) {
-      const { passwordHash: _ignored, ...user } = existing;
-      return user;
-    }
+    if (existing) return toPublicUser(existing);
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     return this.users.create({ name, email: email.toLowerCase(), passwordHash, role: 'admin', createdAt: this.now() });
   }
@@ -65,8 +65,7 @@ export class AuthService {
     }
     const found = this.users.findById(Number(payload.sub));
     if (!found) throw new UnauthorizedError('INVALID_TOKEN', 'Your session is invalid. Please log in again.');
-    const { passwordHash: _ignored, ...user } = found;
-    return user;
+    return toPublicUser(found);
   }
 
   private issueToken(user: User): string {

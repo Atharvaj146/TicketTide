@@ -4,6 +4,11 @@ import { BusinessRuleError, ConflictError, ForbiddenError, NotFoundError } from 
 import type { Booking, BookingRepository } from '../repositories/bookingRepository.js';
 import type { EventRepository } from '../repositories/eventRepository.js';
 
+/** An event counts as started from its start time onwards. */
+function assertNotStarted(startsAt: string, now: Date, message: string): void {
+  if (new Date(startsAt) <= now) throw new BusinessRuleError('EVENT_STARTED', message);
+}
+
 /** Booking and cancellation rules. Seat changes and booking writes happen in one transaction. */
 export class BookingService {
   constructor(
@@ -23,9 +28,7 @@ export class BookingService {
       if (!event) throw new NotFoundError('Event');
 
       const now = this.now();
-      if (new Date(event.startsAt) <= now) {
-        throw new BusinessRuleError('EVENT_STARTED', 'This event has already started and can no longer be booked.');
-      }
+      assertNotStarted(event.startsAt, now, 'This event has already started and can no longer be booked.');
       if (tickets > event.seatsAvailable) {
         throw new BusinessRuleError(
           'NOT_ENOUGH_SEATS',
@@ -57,9 +60,7 @@ export class BookingService {
       }
 
       const now = this.now();
-      if (new Date(booking.event.startsAt) <= now) {
-        throw new BusinessRuleError('EVENT_STARTED', 'This event has already started, so the booking cannot be cancelled.');
-      }
+      assertNotStarted(booking.event.startsAt, now, 'This event has already started, so the booking cannot be cancelled.');
 
       this.bookings.markCancelled(bookingId, now);
       this.events.adjustSeats(booking.event.id, booking.tickets);
