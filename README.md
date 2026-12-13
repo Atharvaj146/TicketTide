@@ -7,10 +7,11 @@ Admins create, edit and delete events and release extra seats.
 | Layer | Tech |
 |---|---|
 | Backend | Node.js 24, TypeScript, Express 5, SQLite (`node:sqlite`, file-backed), JWT (`jsonwebtoken`), `bcryptjs`, `zod` |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, React Router |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, React Router, shadcn/ui, Motion, GSAP, Lenis, Embla Carousel, Lucide, components from Magic UI, Aceternity UI and React Bits |
+| Type | Clash Display (headlines), Satoshi (body), Geist Mono (dates, prices, ticket data) |
 | Tests | Vitest, Supertest (API), Testing Library (UI) |
 
-![Events dashboard](docs/screenshots/events.jpg)
+![Home](docs/screenshots/home.jpg)
 
 ---
 
@@ -18,10 +19,13 @@ Admins create, edit and delete events and release extra seats.
 
 **Users**
 - Register and log in (JWT, 8-hour tokens). Expired tokens log the user out automatically.
-- Dashboard of upcoming events, soonest first.
-- Search by name, venue, category, date range and price range.
-- A ticket picker (1 up to the seats left) and a **Book** button on every event. The button is disabled and says *Sold out* or *Event started* when booking is not possible.
-- **My Bookings**: every booking with status, tickets and total price. **Cancel** appears only on bookings that can still be cancelled.
+- **Home:** cinematic hero with live stats, a category marquee, a featured "up next" event and a swipeable carousel of upcoming events.
+- **Discover:** search as you type, category chips, venue, date-range and price-range filters, and sorting (soonest, price, most seats). Filters live in the URL, so a search can be shared or bookmarked.
+- **Event page:** large photo, date, venue and seats left; *Selling fast* when 10 or fewer seats remain; **Add to calendar** (.ics), **Share** and **Open in Maps**.
+- **Ticket selection:** an animated stepper from 1 up to the seats left, with the total updating live. The **Book** button (*Continue*) is disabled and says *Sold out* or *Event started* when booking is not possible.
+- **Checkout:** order summary, one-click confirmation, then an animated e-ticket with a booking reference (e.g. `TT-000042`).
+- **My Tickets:** bookings shown as tickets in *Upcoming* and *Past & cancelled* tabs, with active spend. **Cancel** appears only on bookings that can still be cancelled, and asks for confirmation.
+- Responsive from 375 px phones upwards. Respects *reduced motion* settings.
 
 **Admins**
 - Add, edit and delete events, and add seats to an event.
@@ -86,7 +90,7 @@ cd frontend && npm test
 
 ## Test report
 
-**Backend: 81 tests passing, 97.7 % statement / 99.3 % line coverage. Frontend: 18 tests passing.**
+**Backend: 81 tests passing, 97.7 % statement / 99.3 % line coverage. Frontend: 24 tests passing.**
 The full output, with every test name and the coverage table, is in [`docs/test-report.md`](docs/test-report.md).
 
 API tests go through HTTP with Supertest against a real SQLite database (a fresh in-memory instance per test). An injectable clock lets tests move time forward to check the "event started" rules deterministically.
@@ -139,13 +143,25 @@ backend/src
 
 ## Screenshots
 
-| Login | Events dashboard |
+| Home | Featured event |
 |---|---|
-| ![Login](docs/screenshots/login.jpg) | ![Events](docs/screenshots/events.jpg) |
+| ![Home](docs/screenshots/home.jpg) | ![Featured event](docs/screenshots/featured.jpg) |
 
-| My Bookings | Admin: manage events |
+| Discover | Event page with ticket selection |
 |---|---|
-| ![My bookings](docs/screenshots/my-bookings.jpg) | ![Admin](docs/screenshots/admin.jpg) |
+| ![Discover](docs/screenshots/events.jpg) | ![Event page](docs/screenshots/event-detail.jpg) |
+
+| Booking confirmed (e-ticket) | My Tickets |
+|---|---|
+| ![E-ticket](docs/screenshots/checkout-ticket.jpg) | ![My tickets](docs/screenshots/my-bookings.jpg) |
+
+| Admin: manage events | Login |
+|---|---|
+| ![Admin](docs/screenshots/admin.jpg) | ![Login](docs/screenshots/login.jpg) |
+
+<img src="docs/screenshots/mobile.jpg" alt="Event page on a phone" width="260" />
+
+*Event page on a 375 px phone.*
 
 ---
 
@@ -162,7 +178,9 @@ backend/src
   - prices stored as integer paise
   - an injectable clock for time-based rules
   - a transaction around each booking and cancellation
-- **Verification:** Claude Code ran both test suites, typechecked, started both servers and clicked through the app in a browser (booking, My Bookings, admin page). That is also how the screenshots were taken.
+- **Frontend redesign:** I shared three reference designs and a brief (dark, cinematic, lime accent, specific fonts and libraries). Claude Code then rebuilt the UI on that design system. The new ticket selector and event card were written test-first.
+- **Verification:** Claude Code ran both test suites, typechecked, started both servers and clicked through the app in a browser: login, filters, event page, checkout, booking, cancel and the admin page, on desktop and a 375 px phone. That is also how the screenshots were taken.
+- **What didn't work:** an attempt to add Google sign-in (not required by the kata) was abandoned partway through, so the app uses email and password only.
 - **Commits:** every commit where AI was used has a `Co-Authored-By: Claude …` trailer, as the assessment's AI policy requires. The full, unedited chat history is in [`prompts/`](prompts/).
 
 ### Reflection
