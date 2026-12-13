@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError, type EventInput } from '../api/client'
 import type { EventItem } from '../api/types'
 import { CategoryBadge } from '../components/CategoryBadge'
-import { EventForm } from '../components/EventForm'
+import { EventForm } from '../components/admin/EventForm'
 import { EmptyState, Notice, PrimaryButton, Spinner, type NoticeMessage } from '../components/ui'
 import { formatDateTime, formatPrice } from '../lib/eventRules'
 
@@ -68,8 +68,8 @@ export function AdminPage() {
     <div className="space-y-6">
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">Manage events</h1>
-          <p className="mt-1 text-slate-500">Add, edit and delete events, and release extra seats.</p>
+          <h1 className="font-display text-6xl font-semibold tracking-tight text-white">Manage events</h1>
+          <p className="mt-1 text-white/50">Add, edit and delete events, and release extra seats.</p>
         </div>
         {!editing && <PrimaryButton onClick={() => setEditing({ mode: 'create' })}>+ Add event</PrimaryButton>}
       </section>
@@ -91,9 +91,9 @@ export function AdminPage() {
       ) : events.length === 0 ? (
         <EmptyState title="No upcoming events" hint="Add your first event to get started." />
       ) : (
-        <div className="overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
+        <div className="overflow-x-auto rounded-2xl bg-panel shadow-sm ring-1 ring-white/10">
+          <table className="min-w-full divide-y divide-white/10 text-sm">
+            <thead className="bg-panel/[0.03] text-left text-xs font-semibold tracking-wide text-white/50 uppercase">
               <tr>
                 <th className="px-4 py-3">Event</th>
                 <th className="px-4 py-3">When</th>
@@ -102,29 +102,29 @@ export function AdminPage() {
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-white/5">
               {events.map((event) => (
                 <tr key={event.id} className="align-top">
                   <td className="px-4 py-3">
-                    <p className="font-semibold text-slate-900">{event.name}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="font-semibold text-white">{event.name}</p>
+                    <p className="text-xs text-white/50">
                       <span className="font-mono">{event.code}</span> · {event.venue}
                     </p>
                     <div className="mt-1">
                       <CategoryBadge category={event.category} />
                     </div>
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-slate-600">{formatDateTime(event.startsAt)}</td>
-                  <td className="px-4 py-3 text-slate-900">{formatPrice(event.price)}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-white/60">{formatDateTime(event.startsAt)}</td>
+                  <td className="px-4 py-3 text-white">{formatPrice(event.price)}</td>
                   <td className="px-4 py-3">
-                    <span className={event.seatsAvailable === 0 ? 'font-semibold text-rose-600' : 'text-slate-900'}>{event.seatsAvailable}</span>
+                    <span className={event.seatsAvailable === 0 ? 'font-semibold text-red-400' : 'text-white'}>{event.seatsAvailable}</span>
                     <AddSeats onAdd={(seats) => addSeats(event, seats)} />
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <button onClick={() => setEditing({ mode: 'edit', event })} className="rounded-lg px-3 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-50">
+                    <button onClick={() => setEditing({ mode: 'edit', event })} className="rounded-lg px-3 py-1.5 font-semibold text-lime hover:bg-panel/5">
                       Edit
                     </button>
-                    <button onClick={() => remove(event)} className="rounded-lg px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-50">
+                    <button onClick={() => remove(event)} className="rounded-lg px-3 py-1.5 font-semibold text-red-300 hover:bg-red-500/10">
                       Delete
                     </button>
                   </td>
@@ -157,9 +157,9 @@ function AddSeats({ onAdd }: { onAdd: (seats: number) => void }) {
         placeholder="+ seats"
         value={seats}
         onChange={(e) => setSeats(e.target.value)}
-        className="w-20 rounded-md px-2 py-1 ring-1 ring-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+        className="w-20 rounded-md px-2 py-1 ring-1 ring-white/15 focus:ring-2 focus:ring-lime focus:outline-none"
       />
-      <button type="submit" disabled={!seats} className="rounded-md bg-slate-800 px-2 py-1 text-xs font-semibold text-white disabled:opacity-40">
+      <button type="submit" disabled={!seats} className="rounded-md bg-lime text-black px-2 py-1 text-xs font-semibold text-white disabled:opacity-40">
         Add
       </button>
     </form>
