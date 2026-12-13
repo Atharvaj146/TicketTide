@@ -54,6 +54,7 @@ export const api = {
   login: (data: { email: string; password: string }) => post<{ token: string; user: User }>('/auth/login', data),
 
   listEvents: () => request<EventItem[]>('/events'),
+  getEvent: (id: number) => request<EventItem>(`/events/${id}`),
   searchEvents: (filters: SearchFilters) => {
     const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v && v.trim() !== '') as [string, string][])
     return request<EventItem[]>(`/events/search?${params}`)
