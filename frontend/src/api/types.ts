@@ -1,0 +1,34 @@
+export type Role = 'user' | 'admin'
+
+export interface User {
+  id: number
+  name: string
+  email: string
+  role: Role
+}
+
+export const EVENT_CATEGORIES = ['concert', 'conference', 'sports', 'theatre', 'comedy', 'festival', 'workshop', 'other'] as const
+export type EventCategory = (typeof EVENT_CATEGORIES)[number]
+
+export interface EventItem {
+  id: number
+  code: string
+  name: string
+  venue: string
+  category: EventCategory
+  startsAt: string
+  price: number
+  seatsAvailable: number
+  description: string
+}
+
+export interface Booking {
+  id: number
+  userId: number
+  tickets: number
+  totalPrice: number
+  status: 'confirmed' | 'cancelled'
+  bookedAt: string
+  cancelledAt: string | null
+  event: Pick<EventItem, 'id' | 'code' | 'name' | 'venue' | 'category' | 'startsAt'>
+}
