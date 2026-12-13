@@ -185,4 +185,9 @@ backend/src
 
 ### Reflection
 
-> _TODO (author): write this part yourself: what you reviewed or changed, what you learned, and how AI affected your speed and quality._
+- **Speed:** with Claude Code the whole kata — backend, two frontend iterations, tests and docs — fit into a few hours. Doing the same by hand would have taken several days.
+- **AI wrote most of the code; my job was direction and judgement.** I decided the scope and the order of work, chose the visual direction from reference designs, asked for extra features beyond the kata (event page, checkout, e-ticket, calendar export), and checked each result in the browser before moving on.
+- **TDD kept the AI honest.** Writing the failing test first meant every business rule (ticket limits, no booking after start, owner-only cancellation) was proven by a test, not just "looked right". When the frontend was redesigned, the existing tests caught the parts that had changed behaviour.
+- **It wasn't all smooth.** An `npx` install failed because of an npm bug and needed a workaround. Some generated components had a broken import that had to be fixed by hand. The Google sign-in attempt was dropped. Two frontend commits ended up larger than I would have liked.
+- **Transparency:** I first asked for the AI's role to be played down. The assessment's policy requires the opposite, so every AI-assisted commit has a co-author trailer, this section describes the AI's real role, and the full chat history is in `prompts/`.
+- **What I take away:** AI is fastest when the requirements and tests are precise. My responsibility is to understand and stand behind every line, so I'm going through the services and tests until I can explain each design decision myself.
