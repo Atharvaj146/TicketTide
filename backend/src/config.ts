@@ -13,7 +13,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     adminEmail: env.ADMIN_EMAIL ?? 'admin@example.com',
     adminPassword: env.ADMIN_PASSWORD ?? 'Admin@12345',
     corsOrigin: env.CORS_ORIGIN ?? 'http://localhost:5173',
-    /** AI search is on only when a key is set (OpenRouter or Anthropic); otherwise searches fall back to keywords. */
+    /** AI search is on only when a key is set (used in this order: Groq, OpenRouter, Anthropic); otherwise searches fall back to keywords. */
+    groqApiKey: env.GROQ_API_KEY || undefined,
     openRouterApiKey: env.OPENROUTER_API_KEY || undefined,
     anthropicApiKey: env.ANTHROPIC_API_KEY || undefined,
     /** Model for AI search; each provider has its own default and naming. */

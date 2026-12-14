@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { OpenRouterSearchInterpreter } from '../src/ai/openRouterSearchInterpreter.js';
+import { OpenRouterSearchInterpreter } from '../src/ai/chatCompletionsSearchInterpreter.js';
 
 /** The adapter is tested against a fake fetch: no network, no API key, no cost. */
 const filters = { keywords: null, venue: null, category: 'comedy', from: '2030-01-05', to: '2030-01-06', minPrice: null, maxPrice: 1000 };

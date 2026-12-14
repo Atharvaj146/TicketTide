@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { ClaudeSearchInterpreter } from './ai/claudeSearchInterpreter.js';
-import { OpenRouterSearchInterpreter } from './ai/openRouterSearchInterpreter.js';
+import { GroqSearchInterpreter, OpenRouterSearchInterpreter } from './ai/chatCompletionsSearchInterpreter.js';
 import type { SearchInterpreter } from './ai/searchInterpreter.js';
 import { buildServices, createApp } from './app.js';
 import { loadConfig } from './config.js';
@@ -19,12 +19,13 @@ const now = () => new Date();
 
 // A search should feel instant: a short timeout, then keyword search takes over.
 function createSearchInterpreter(): SearchInterpreter | null {
+  if (config.groqApiKey) return new GroqSearchInterpreter(config.groqApiKey, config.aiSearchModel);
   if (config.openRouterApiKey) return new OpenRouterSearchInterpreter(config.openRouterApiKey, config.aiSearchModel);
   if (config.anthropicApiKey) {
     const client = new Anthropic({ apiKey: config.anthropicApiKey, timeout: 15_000, maxRetries: 1 });
     return new ClaudeSearchInterpreter(client, config.aiSearchModel);
   }
-  console.warn('No OPENROUTER_API_KEY or ANTHROPIC_API_KEY; AI search will fall back to keyword search.');
+  console.warn('No GROQ_API_KEY, OPENROUTER_API_KEY or ANTHROPIC_API_KEY; AI search will fall back to keyword search.');
   return null;
 }
 

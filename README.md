@@ -79,9 +79,10 @@ npm run dev
 | `JWT_SECRET` | random per start | Token signing secret; ticket QR codes are signed with a key derived from it. Set this, or logins and QR codes stop working after a restart |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@example.com` / `Admin@12345` | Admin account created on start-up |
 | `CORS_ORIGIN` | `http://localhost:5173` | Allowed browser origin |
-| `OPENROUTER_API_KEY` | not set | Turns on AI search through [OpenRouter](https://openrouter.ai). Without a key, AI search falls back to keyword search and everything else works the same |
-| `ANTHROPIC_API_KEY` | not set | Alternative: AI search through the Anthropic API directly (used only when no OpenRouter key is set) |
-| `AI_SEARCH_MODEL` | `anthropic/claude-opus-5.5` (OpenRouter), `claude-opus-5-5` (Anthropic) | Model used for AI search. `anthropic/claude-haiku-5.5` costs far less and is enough for this task |
+| `GROQ_API_KEY` | not set | Turns on AI search through [Groq](https://groq.com) (free tier). Without any AI key, AI search falls back to keyword search and everything else works the same. If several keys are set, Groq is used first, then OpenRouter, then Anthropic |
+| `OPENROUTER_API_KEY` | not set | AI search through [OpenRouter](https://openrouter.ai) |
+| `ANTHROPIC_API_KEY` | not set | AI search through the Anthropic API directly |
+| `AI_SEARCH_MODEL` | `openai/gpt-oss-20b` (Groq), `anthropic/claude-opus-5.5` (OpenRouter), `claude-opus-5-5` (Anthropic) | Model used for AI search, in the chosen provider's naming |
 | `STATIC_DIR` | not set | Folder of the built frontend. When set, the API server also hosts the website (production) |
 | `SEED_DEMO_DATA` | `false` | `true` loads the demo events on start |
 
@@ -111,7 +112,7 @@ cd frontend && npm test
 **Backend: 151 tests passing, 98.5 % statement / 99.6 % line coverage. Frontend: 42 tests passing.**
 The full output, with every test name and the coverage table, is in [`docs/test-report.md`](docs/test-report.md).
 
-API tests go through HTTP with Supertest against a real SQLite database (a fresh in-memory instance per test). An injectable clock lets tests move time forward to check the "event started" rules deterministically. AI search tests use a fake interpreter, a fake Anthropic client and a fake `fetch` for OpenRouter, so they never call the real API, need no key and cost nothing.
+API tests go through HTTP with Supertest against a real SQLite database (a fresh in-memory instance per test). An injectable clock lets tests move time forward to check the "event started" rules deterministically. AI search tests use a fake interpreter, a fake Anthropic client and a fake `fetch` for Groq and OpenRouter, so they never call the real API, need no key and cost nothing.
 
 ---
 
@@ -160,7 +161,7 @@ backend/src
 ├── services/            business rules (Auth, Event, Booking, Hold, Waitlist, Ticket); no HTTP knowledge
 ├── routes/              thin Express handlers: validate → call service → respond
 ├── tickets/             ticket-code signing and verification
-├── ai/                  plain-language search: the interpreter interface, OpenRouter and Claude adapters
+├── ai/                  plain-language search: the interpreter interface, Groq/OpenRouter and Claude adapters
 ├── middleware/          JWT auth, admin guard, housekeeping (expire holds, offer seats), error → JSON
 └── validation/          zod request schemas
 ```
@@ -178,7 +179,7 @@ The website runs on [Vercel](https://vercel.com) and the API with its SQLite dat
 
 **1. API on Render** ([`render.yaml`](render.yaml))
 1. Render dashboard → **New → Blueprint** → choose this repository and the `v2` branch.
-2. Enter `ADMIN_PASSWORD` and `OPENROUTER_API_KEY` when asked (they are never committed), then **Apply**.
+2. Enter `ADMIN_PASSWORD` and one AI key (`GROQ_API_KEY` or `OPENROUTER_API_KEY`) when asked (they are never committed), then **Apply**.
 3. Note the API's URL, e.g. `https://tickettide-api.onrender.com`.
 
 **2. Website on Vercel** ([`frontend/vercel.json`](frontend/vercel.json) sends every page link to the React app)
@@ -189,7 +190,7 @@ The website runs on [Vercel](https://vercel.com) and the API with its SQLite dat
 
 Free-plan trade-offs: the API sleeps after about 15 minutes without visits (the next visit takes up to a minute), and there is no persistent disk, so the database starts fresh on each restart: the demo events are loaded again and everyone is signed out. For data that survives restarts, add a Render disk mounted at `backend/data` and set `JWT_SECRET`.
 
-If you set an AI key on a public demo, also set a spending limit for that key in OpenRouter: anyone can sign up, and the per-user rate limit alone does not cap the bill.
+If you set an AI key on a public demo, also set a spending limit for that key with the provider: anyone can sign up, and the per-user rate limit alone does not cap the bill.
 
 The API can also host the built website itself (`STATIC_DIR=../frontend/dist`), for a single-server setup.
 

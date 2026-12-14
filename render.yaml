@@ -28,5 +28,8 @@ services:
       # Entered by you in the Render dashboard; never committed.
       - key: ADMIN_PASSWORD
         sync: false
+      # AI search: set one key (Groq is used first if several are set).
+      - key: GROQ_API_KEY
+        sync: false
       - key: OPENROUTER_API_KEY
         sync: false
