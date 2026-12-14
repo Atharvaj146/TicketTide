@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { createApp } from '../src/app.js';
+import { createApp, type AppDependencies } from '../src/app.js';
 import { createDatabase } from '../src/db/database.js';
 import { UserRepository } from '../src/repositories/userRepository.js';
 import { AuthService } from '../src/services/authService.js';
@@ -15,10 +15,10 @@ export class TestClock {
   }
 }
 
-export function buildTestApp() {
+export function buildTestApp(options: Partial<Pick<AppDependencies, 'searchInterpreter'>> = {}) {
   const db = createDatabase(':memory:');
   const clock = new TestClock();
-  const app = createApp({ db, jwtSecret: JWT_SECRET, now: clock.now });
+  const app = createApp({ db, jwtSecret: JWT_SECRET, now: clock.now, ...options });
   return { app, db, clock };
 }
 
@@ -39,8 +39,8 @@ export async function registerUser(
  * Builds an app with a seeded admin (admins cannot self-register) and one
  * regular user, and returns tokens for both.
  */
-export async function setupWithUsers() {
-  const built = buildTestApp();
+export async function setupWithUsers(options: Parameters<typeof buildTestApp>[0] = {}) {
+  const built = buildTestApp(options);
   const admin = { email: 'admin@example.com', password: 'AdminPass123!' };
   await new AuthService(new UserRepository(built.db), JWT_SECRET, built.clock.now).ensureAdmin(
     admin.email,
