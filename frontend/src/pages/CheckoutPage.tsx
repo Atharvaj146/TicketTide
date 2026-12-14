@@ -24,8 +24,12 @@ export function CheckoutPage() {
   const [holding, setHolding] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [booking, setBooking] = useState<Booking | null>(null)
-  const tickets = Math.max(1, Math.floor(Number(params.get('tickets')) || 1))
-  const eventId = Number(id)
+  // Read once: during the page-exit animation this component sees the next route's URL,
+  // and must not place a new hold from it.
+  const [{ eventId, tickets }] = useState(() => ({
+    eventId: Number(id),
+    tickets: Math.max(1, Math.floor(Number(params.get('tickets')) || 1)),
+  }))
 
   // Reserves the seats. A repeat call replaces the previous hold on the server, so it is safe to retry.
   const placeHold = useCallback(async (isCurrent: () => boolean = () => true) => {
