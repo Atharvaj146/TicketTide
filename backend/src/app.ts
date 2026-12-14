@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import type { SearchInterpreter } from './ai/searchInterpreter.js';
 import type { Database } from './db/database.js';
 import { requireAuth } from './middleware/auth.js';
 import { housekeeping } from './middleware/housekeeping.js';
@@ -9,12 +10,14 @@ import { EventRepository } from './repositories/eventRepository.js';
 import { HoldRepository } from './repositories/holdRepository.js';
 import { WaitlistRepository } from './repositories/waitlistRepository.js';
 import { UserRepository } from './repositories/userRepository.js';
+import { aiSearchRoutes } from './routes/aiSearchRoutes.js';
 import { authRoutes } from './routes/authRoutes.js';
 import { bookingRoutes, eventBookingRoutes } from './routes/bookingRoutes.js';
 import { eventRoutes } from './routes/eventRoutes.js';
 import { eventHoldRoutes, holdRoutes } from './routes/holdRoutes.js';
 import { bookingTicketRoutes, checkInRoutes } from './routes/ticketRoutes.js';
 import { eventWaitlistRoutes, waitlistRoutes } from './routes/waitlistRoutes.js';
+import { AiSearchService } from './services/aiSearchService.js';
 import { AuthService } from './services/authService.js';
 import { BookingService } from './services/bookingService.js';
 import { EventService } from './services/eventService.js';
@@ -29,10 +32,12 @@ export interface AppDependencies {
   /** Injected clock so time-based business rules can be tested deterministically. */
   now: () => Date;
   corsOrigin?: string;
+  /** Turns plain-language searches into filters. Without one, AI search falls back to keyword search. */
+  searchInterpreter?: SearchInterpreter | null;
 }
 
 /** Composition root: wires repositories -> services -> routes. */
-export function buildServices({ db, jwtSecret, now }: AppDependencies) {
+export function buildServices({ db, jwtSecret, now, searchInterpreter = null }: AppDependencies) {
   const users = new UserRepository(db);
   const eventRepository = new EventRepository(db);
   const auth = new AuthService(users, jwtSecret, now);
@@ -42,7 +47,8 @@ export function buildServices({ db, jwtSecret, now }: AppDependencies) {
   const holds = new HoldService(db, eventRepository, new HoldRepository(db), bookingRepository, now);
   const waitlist = new WaitlistService(db, eventRepository, new WaitlistRepository(db), holds, now);
   const tickets = new TicketService(bookingRepository, createTicketSigner(jwtSecret), now);
-  return { auth, events, bookings, holds, waitlist, tickets };
+  const aiSearch = new AiSearchService(events, searchInterpreter, now);
+  return { auth, events, bookings, holds, waitlist, tickets, aiSearch };
 }
 
 export function createApp(deps: AppDependencies) {
@@ -64,6 +70,7 @@ export function createApp(deps: AppDependencies) {
     '/api/events',
     authenticated,
     tidy,
+    aiSearchRoutes(services.aiSearch), // before eventRoutes, so "ai-search" is not read as an event id
     eventRoutes(services.events),
     eventBookingRoutes(services.bookings),
     eventHoldRoutes(services.holds),
