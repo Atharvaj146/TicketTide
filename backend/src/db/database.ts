@@ -41,8 +41,23 @@ const SCHEMA = `
     cancelled_at      TEXT
   );
 
+  -- A hold reserves seats during checkout. Its seats are taken off sale when it
+  -- is created and returned if it is released or expires unconfirmed.
+  CREATE TABLE IF NOT EXISTS holds (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id           INTEGER NOT NULL REFERENCES users(id),
+    event_id          INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    tickets           INTEGER NOT NULL CHECK (tickets >= 1),
+    total_price_cents INTEGER NOT NULL,
+    status            TEXT    NOT NULL CHECK (status IN ('active', 'confirmed', 'released', 'expired')),
+    created_at        TEXT    NOT NULL,
+    expires_at        TEXT    NOT NULL,
+    booking_id        INTEGER REFERENCES bookings(id)
+  );
+
   CREATE INDEX IF NOT EXISTS idx_events_starts_at ON events(starts_at);
   CREATE INDEX IF NOT EXISTS idx_bookings_user ON bookings(user_id);
+  CREATE INDEX IF NOT EXISTS idx_holds_status_expiry ON holds(status, expires_at);
 `;
 
 /** Opens (or creates) the SQLite database at `path` and applies the schema. */

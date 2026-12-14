@@ -5,13 +5,16 @@ import { requireAuth } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { BookingRepository } from './repositories/bookingRepository.js';
 import { EventRepository } from './repositories/eventRepository.js';
+import { HoldRepository } from './repositories/holdRepository.js';
 import { UserRepository } from './repositories/userRepository.js';
 import { authRoutes } from './routes/authRoutes.js';
 import { bookingRoutes, eventBookingRoutes } from './routes/bookingRoutes.js';
 import { eventRoutes } from './routes/eventRoutes.js';
+import { eventHoldRoutes, holdRoutes, releaseExpiredHolds } from './routes/holdRoutes.js';
 import { AuthService } from './services/authService.js';
 import { BookingService } from './services/bookingService.js';
 import { EventService } from './services/eventService.js';
+import { HoldService } from './services/holdService.js';
 
 export interface AppDependencies {
   db: Database;
@@ -27,8 +30,10 @@ export function buildServices({ db, jwtSecret, now }: AppDependencies) {
   const eventRepository = new EventRepository(db);
   const auth = new AuthService(users, jwtSecret, now);
   const events = new EventService(eventRepository, now);
-  const bookings = new BookingService(db, eventRepository, new BookingRepository(db), now);
-  return { auth, events, bookings };
+  const bookingRepository = new BookingRepository(db);
+  const bookings = new BookingService(db, eventRepository, bookingRepository, now);
+  const holds = new HoldService(db, eventRepository, new HoldRepository(db), bookingRepository, now);
+  return { auth, events, bookings, holds };
 }
 
 export function createApp(deps: AppDependencies) {
@@ -44,8 +49,18 @@ export function createApp(deps: AppDependencies) {
   app.use('/api/auth', authRoutes(services.auth));
 
   const authenticated = requireAuth(services.auth);
-  app.use('/api/events', authenticated, eventRoutes(services.events), eventBookingRoutes(services.bookings));
-  app.use('/api/bookings', authenticated, bookingRoutes(services.bookings));
+  // Seat counts are only correct once timed-out holds have given their seats back.
+  const expireHolds = releaseExpiredHolds(services.holds);
+  app.use(
+    '/api/events',
+    authenticated,
+    expireHolds,
+    eventRoutes(services.events),
+    eventBookingRoutes(services.bookings),
+    eventHoldRoutes(services.holds),
+  );
+  app.use('/api/bookings', authenticated, expireHolds, bookingRoutes(services.bookings));
+  app.use('/api/holds', authenticated, holdRoutes(services.holds));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
