@@ -5,7 +5,7 @@ Users register, browse and search upcoming events, book tickets and cancel booki
 Admins create, edit and delete events and release extra seats.
 
 > **Branches.** The version submitted for the assessment is tagged [`assessment-submission`](https://github.com/Atharvaj146/TicketTide/tree/assessment-submission) and lives on `main`.
-> The `v2` branch keeps building on it: see [v2 roadmap](#v2-roadmap).
+> The `v2` branch keeps building on it: see [v2 features](#v2-features).
 
 | Layer | Tech |
 |---|---|
@@ -169,7 +169,7 @@ backend/src
 
 ---
 
-## v2 roadmap
+## v2 features
 
 Every v2 feature builds on the same idea, the seat hold, and is developed test-first like the rest.
 
@@ -179,7 +179,6 @@ Every v2 feature builds on the same idea, the seat hold, and is developed test-f
 | 2 | **Waitlist** | Sold-out events: when seats free up, the next person in line is offered them as a 30-minute hold | ✅ Done |
 | 3 | **QR tickets + door check-in** | Signed QR codes; staff scan at the door, and copied or reused tickets are rejected | ✅ Done |
 | 4 | **AI search** | "comedy this weekend under ₹1000" becomes checked filters for the normal search, with a keyword fallback | ✅ Done |
-| 5 | **AI agent access (MCP)** | Claude or ChatGPT can find events and hold seats; a person always confirms the purchase in the app | Planned |
 
 ---
 
