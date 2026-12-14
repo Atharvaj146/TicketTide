@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SearchFilters } from '../../api/client'
 import { EVENT_CATEGORIES } from '../../api/types'
 import { titleCase } from '../../lib/format'
@@ -24,11 +24,31 @@ export function FilterBar({ filters, sort, onChange, onSortChange }: FilterBarPr
   const [expanded, setExpanded] = useState(Boolean(filters.venue || filters.from || filters.to || filters.minPrice || filters.maxPrice))
   const set = (key: keyof SearchFilters, value: string) => onChange({ ...filters, [key]: value })
 
+  // The last name this box sent, so a change made elsewhere (AI search, back button) can be told apart from our own.
+  const sentName = useRef(filters.name ?? '')
+
   // Debounce typing so we search once the user pauses.
   useEffect(() => {
-    const timer = setTimeout(() => name !== (filters.name ?? '') && onChange({ ...filters, name }), 300)
+    const timer = setTimeout(() => {
+      if (name === (filters.name ?? '')) return
+      sentName.current = name
+      onChange({ ...filters, name })
+    }, 300)
     return () => clearTimeout(timer)
   }, [name]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Show filters set from outside: copy in a new name, and open the panel when it holds active filters.
+  useEffect(() => {
+    const external = filters.name ?? ''
+    if (external !== sentName.current) {
+      sentName.current = external
+      setName(external)
+    }
+  }, [filters.name])
+  const hasPanelFilters = Boolean(filters.venue || filters.from || filters.to || filters.minPrice || filters.maxPrice)
+  useEffect(() => {
+    if (hasPanelFilters) setExpanded(true)
+  }, [hasPanelFilters])
 
   const activeCount = [filters.venue, filters.from, filters.to, filters.minPrice, filters.maxPrice].filter(Boolean).length
 
