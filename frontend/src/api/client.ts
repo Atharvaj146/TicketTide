@@ -1,4 +1,4 @@
-import type { Booking, EventItem, Hold, User } from './types'
+import type { Booking, EventItem, Hold, User, WaitlistEntry } from './types'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? ''
 const TOKEN_KEY = 'eventBooking.token'
@@ -66,8 +66,12 @@ export const api = {
 
   bookTickets: (eventId: number, tickets: number) => post<Booking>(`/events/${eventId}/book`, { tickets }),
   holdSeats: (eventId: number, tickets: number) => post<Hold>(`/events/${eventId}/holds`, { tickets }),
+  getHold: (holdId: number) => request<Hold>(`/holds/${holdId}`),
   confirmHold: (holdId: number) => post<Booking>(`/holds/${holdId}/confirm`),
   releaseHold: (holdId: number) => request<Hold>(`/holds/${holdId}`, { method: 'DELETE' }),
+  joinWaitlist: (eventId: number, tickets: number) => post<WaitlistEntry>(`/events/${eventId}/waitlist`, { tickets }),
+  myWaitlist: () => request<WaitlistEntry[]>('/waitlist/me'),
+  leaveWaitlist: (entryId: number) => request<WaitlistEntry>(`/waitlist/${entryId}`, { method: 'DELETE' }),
   myBookings: () => request<Booking[]>('/bookings/me'),
   cancelBooking: (id: number) => post<Booking>(`/bookings/${id}/cancel`),
 }

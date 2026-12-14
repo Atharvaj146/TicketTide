@@ -26,9 +26,11 @@ export function CheckoutPage() {
   const [booking, setBooking] = useState<Booking | null>(null)
   // Read once: during the page-exit animation this component sees the next route's URL,
   // and must not place a new hold from it.
-  const [{ eventId, tickets }] = useState(() => ({
+  const [{ eventId, tickets, offeredHoldId }] = useState(() => ({
     eventId: Number(id),
     tickets: Math.max(1, Math.floor(Number(params.get('tickets')) || 1)),
+    // Set when arriving from a waitlist offer: the seats are already held.
+    offeredHoldId: Number(params.get('hold')) || null,
   }))
 
   // Reserves the seats. A repeat call replaces the previous hold on the server, so it is safe to retry.
@@ -45,17 +47,32 @@ export function CheckoutPage() {
     }
   }, [eventId, tickets])
 
+  // Loads the hold a waitlist offer made, instead of placing a new one.
+  const loadOffer = useCallback(async (holdId: number, isCurrent: () => boolean) => {
+    try {
+      const offer = await api.getHold(holdId)
+      if (!isCurrent()) return
+      setHold(offer)
+      if (offer.status === 'confirmed') setError('You have already booked these seats. Find them in My Tickets.')
+    } catch (err) {
+      if (isCurrent()) setError(err instanceof ApiError ? err.message : 'Could not load your offer.')
+    } finally {
+      if (isCurrent()) setHolding(false)
+    }
+  }, [])
+
   useEffect(() => {
     let current = true
     api.getEvent(eventId).then(
       (loaded) => current && setEvent(loaded),
       (err) => current && setError(err instanceof ApiError ? err.message : 'Could not load this event.'),
     )
-    void placeHold(() => current)
+    if (offeredHoldId) void loadOffer(offeredHoldId, () => current)
+    else void placeHold(() => current)
     return () => {
       current = false
     }
-  }, [eventId, placeHold])
+  }, [eventId, offeredHoldId, placeHold, loadOffer])
 
   async function confirm() {
     if (!hold) return
@@ -71,9 +88,12 @@ export function CheckoutPage() {
     }
   }
 
-  /** Gives the seats back straight away when the buyer leaves checkout. */
+  /**
+   * Gives the seats back straight away when the buyer leaves checkout. A waitlist
+   * offer is kept, so going back does not throw away a place someone waited for.
+   */
   function releaseHold() {
-    if (hold?.status === 'active' && !booking) void api.releaseHold(hold.id).catch(() => undefined)
+    if (hold?.status === 'active' && !booking && !offeredHoldId) void api.releaseHold(hold.id).catch(() => undefined)
   }
 
   if (!event && !error) return <main className="mx-auto max-w-5xl px-5 pt-32"><Skeleton className="h-96 rounded-3xl bg-white/[0.04]" /></main>
@@ -82,8 +102,9 @@ export function CheckoutPage() {
   const date = dateParts(event.startsAt)
   const total = hold ? hold.totalPrice : Math.round(event.price * tickets * 100) / 100
   const countdown = hold ? holdCountdown(hold.expiresAt, now) : null
-  const expired = hold !== null && (hold.status === 'expired' || countdown!.expired)
-  const canConfirm = hold !== null && !expired && !submitting
+  const expired = hold !== null && hold.status !== 'confirmed' && (hold.status !== 'active' || countdown!.expired)
+  const live = hold?.status === 'active' && !expired
+  const canConfirm = live && !submitting
 
   return (
     <main className="mx-auto max-w-5xl px-5 pt-32 sm:px-8">
@@ -138,7 +159,7 @@ export function CheckoutPage() {
               </div>
               <div className="space-y-5 rounded-3xl border border-white/[0.08] bg-panel p-6">
                 {holding && <p className="flex items-center gap-2 font-mono text-sm text-white/60"><Loader2 className="size-4 animate-spin" /> Reserving your seats…</p>}
-                {countdown && !expired && (
+                {countdown && live && (
                   <div role="timer" aria-live="off" className={`flex items-center justify-between rounded-2xl border px-4 py-3 ${countdown.urgent ? 'animate-pulse border-amber-400/40 bg-amber-400/10 text-amber-200' : 'border-lime/30 bg-lime/10 text-lime'}`}>
                     <span className="flex items-center gap-2 text-sm"><Timer className="size-4" /> {hold!.tickets} seat(s) held for you</span>
                     <span className="font-mono text-lg tabular-nums">{countdown.label}</span>

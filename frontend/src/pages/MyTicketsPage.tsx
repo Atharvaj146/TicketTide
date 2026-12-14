@@ -3,8 +3,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api, ApiError } from '../api/client'
-import type { Booking } from '../api/types'
+import type { Booking, WaitlistEntry } from '../api/types'
 import { BookingCard } from '../components/booking/BookingCard'
+import { WaitlistCard } from '../components/booking/WaitlistCard'
 import { EmptyState } from '../components/events/EventSkeleton'
 import { WordReveal } from '../components/motion/primitives'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '../components/ui/dialog'
@@ -17,13 +18,16 @@ type Tab = 'upcoming' | 'history'
 
 /** The user's dashboard: upcoming tickets, history, spend, and cancellation. */
 export function MyTicketsPage() {
-  const now = useNow()
+  const now = useNow(1000)
+  const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([])
+  const [leaving, setLeaving] = useState<number | null>(null)
   const [bookings, setBookings] = useState<Booking[] | null>(null)
   const [tab, setTab] = useState<Tab>('upcoming')
   const [pending, setPending] = useState<Booking | null>(null)
   const [cancelling, setCancelling] = useState(false)
 
   const load = useCallback(async () => {
+    api.myWaitlist().then(setWaitlist, () => setWaitlist([]))
     try {
       setBookings(await api.myBookings())
     } catch (err) {
@@ -51,6 +55,21 @@ export function MyTicketsPage() {
     }
   }
 
+  async function leaveWaitlist(entry: WaitlistEntry) {
+    setLeaving(entry.id)
+    try {
+      await api.leaveWaitlist(entry.id)
+      toast.success(`You left the waitlist for ${entry.event.name}.`)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not leave the waitlist.')
+    } finally {
+      setLeaving(null)
+      void load()
+    }
+  }
+
+  // Only open places in line and live offers; past outcomes are not worth a card.
+  const openWaitlist = waitlist.filter((e) => e.status === 'waiting' || e.status === 'offered')
   const upcoming = bookings?.filter((b) => canCancel(b, now)) ?? []
   const history = bookings?.filter((b) => !canCancel(b, now)) ?? []
   const shown = tab === 'upcoming' ? upcoming : history
@@ -69,6 +88,15 @@ export function MyTicketsPage() {
           <div><dt className="text-[10px] tracking-[0.2em] text-white/40">ACTIVE SPEND</dt><dd className="mt-1 text-2xl text-lime">{formatPrice(spent)}</dd></div>
         </dl>
       </header>
+
+      {openWaitlist.length > 0 && (
+        <section aria-label="Waitlist" className="mt-12 space-y-4">
+          <h2 className="font-mono text-xs tracking-[0.3em] text-white/50 uppercase">Waitlist</h2>
+          {openWaitlist.map((entry) => (
+            <WaitlistCard key={entry.id} entry={entry} now={now} onLeave={leaveWaitlist} busy={leaving === entry.id} />
+          ))}
+        </section>
+      )}
 
       <div role="tablist" aria-label="Bookings" className="mt-12 inline-flex rounded-full border border-white/10 p-1">
         {([['upcoming', `Upcoming (${upcoming.length})`], ['history', `Past & cancelled (${history.length})`]] as const).map(([key, label]) => (

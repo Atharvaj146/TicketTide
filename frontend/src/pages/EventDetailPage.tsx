@@ -4,13 +4,15 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api, ApiError } from '../api/client'
-import type { EventItem } from '../api/types'
+import type { EventItem, WaitlistEntry } from '../api/types'
 import { TicketSelector } from '../components/booking/TicketSelector'
-import { seatStatus } from '../components/events/EventCard'
+import { WaitlistJoin } from '../components/booking/WaitlistJoin'
+import { SELLING_FAST_THRESHOLD, seatStatus } from '../components/events/EventCard'
 import { EmptyState } from '../components/events/EventSkeleton'
 import { Reveal, WordReveal } from '../components/motion/primitives'
 import { Skeleton } from '../components/ui/skeleton'
 import { downloadIcs } from '../lib/calendar'
+import { hasStarted } from '../lib/eventRules'
 import { eventImage } from '../lib/eventImages'
 import { dateParts, timeUntil, titleCase } from '../lib/format'
 import { useNow } from '../lib/useNow'
@@ -21,11 +23,17 @@ export function EventDetailPage() {
   const now = useNow()
   const [event, setEvent] = useState<EventItem | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [waitlistEntry, setWaitlistEntry] = useState<WaitlistEntry | null>(null)
   const { scrollY } = useScroll()
   const imageY = useTransform(scrollY, [0, 600], ['0%', '20%'])
 
   useEffect(() => {
     api.getEvent(Number(id)).then(setEvent, (err) => setError(err instanceof ApiError ? err.message : 'Could not load this event.'))
+    // The user's open place in this event's queue, if any (a waiting entry or a live offer).
+    api.myWaitlist().then(
+      (entries) => setWaitlistEntry(entries.find((e) => e.event.id === Number(id) && (e.status === 'waiting' || e.status === 'offered')) ?? null),
+      () => undefined,
+    )
   }, [id])
 
   if (error) return <main className="mx-auto max-w-3xl px-5 pt-40"><EmptyState title="Event not found" hint={error} action={<Link to="/events" className="text-lime">Back to events</Link>} /></main>
@@ -33,6 +41,7 @@ export function EventDetailPage() {
 
   const date = dateParts(event.startsAt)
   const status = seatStatus(event, now)
+  const showWaitlist = !hasStarted(event.startsAt, now) && (waitlistEntry !== null || event.seatsAvailable <= SELLING_FAST_THRESHOLD)
 
   async function share() {
     const url = window.location.href
@@ -106,6 +115,11 @@ export function EventDetailPage() {
             <div className="mt-8">
               <TicketSelector event={event} now={now} onContinue={(tickets) => navigate(`/checkout/${event.id}?tickets=${tickets}`)} />
             </div>
+            {showWaitlist && (
+              <div className="mt-6">
+                <WaitlistJoin event={event} entry={waitlistEntry} onJoined={setWaitlistEntry} />
+              </div>
+            )}
           </div>
         </aside>
       </div>
