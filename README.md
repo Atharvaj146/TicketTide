@@ -9,7 +9,7 @@ Admins create, edit and delete events and release extra seats.
 
 | Layer | Tech |
 |---|---|
-| Backend | Node.js 24, TypeScript, Express 5, SQLite (`node:sqlite`, file-backed), JWT (`jsonwebtoken`), `bcryptjs`, `zod` |
+| Backend | Node.js 24, TypeScript, Express 5, SQLite (`node:sqlite`, file-backed), JWT (`jsonwebtoken`), `bcryptjs`, `zod`, Anthropic SDK (`@anthropic-ai/sdk`) for AI search |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, React Router, shadcn/ui, Motion, GSAP, Lenis, Embla Carousel, Lucide, react-qr-code, qr-scanner, components from Magic UI, Aceternity UI and React Bits |
 | Type | Clash Display (headlines), Satoshi (body), Geist Mono (dates, prices, ticket data) |
 | Tests | Vitest, Supertest (API), Testing Library (UI) |
@@ -24,6 +24,7 @@ Admins create, edit and delete events and release extra seats.
 - Register and log in (JWT, 8-hour tokens). Expired tokens log the user out automatically.
 - **Home:** cinematic hero with live stats, a category marquee, a featured "up next" event and a swipeable carousel of upcoming events.
 - **Discover:** search as you type, category chips, venue, date-range and price-range filters, and sorting (soonest, price, most seats). Filters live in the URL, so a search can be shared or bookmarked.
+- **Ask in your own words (AI search):** type *"comedy this weekend under ₹1000"* and Claude turns it into the normal filters, shown as chips (*Comedy · 19 Dec – 20 Dec · Up to ₹1,000*) and filled into the filter bar, where you can change them. If the AI is not set up or can't read the request, it runs a keyword search and says so.
 - **Event page:** large photo, date, venue and seats left; *Selling fast* when 10 or fewer seats remain; **Add to calendar** (.ics), **Share** and **Open in Maps**.
 - **Ticket selection:** an animated stepper from 1 up to the seats left, with the total updating live. The **Book** button (*Continue*) is disabled and says *Sold out* or *Event started* when booking is not possible.
 - **Checkout:** your seats are **held for 10 minutes** as soon as checkout opens, with a live countdown (amber in the last minute). Confirm to get an animated e-ticket with a booking reference (e.g. `TT-000042`). Going back releases the seats; an unpaid hold expires and the seats go back on sale.
@@ -48,6 +49,7 @@ Admins create, edit and delete events and release extra seats.
 | Seat holds | A hold takes its seats off sale at once and keeps the price at that moment. It lasts 10 minutes and never past the event start. One active hold per user per event (a new one replaces the old). Confirming after expiry → `409 HOLD_EXPIRED`; confirming or releasing twice → `409 HOLD_NOT_ACTIVE`; only the owner can see or use it (`403`). |
 | Waitlist | Join only when fewer seats are free than you need (`400 SEATS_AVAILABLE` otherwise) and before the event starts; one open place per user per event (`409 ALREADY_ON_WAITLIST`). Free seats go to the earliest entry that fits; someone needing more seats keeps their place. An offer is a 30-minute hold: confirmed → `booked`, not confirmed in time → `missed` and the seats pass to the next person. Leave only while waiting (`409 NOT_WAITING`). |
 | Tickets and check-in | A ticket code is `TT1.<bookingId>.<signature>`: an HMAC-SHA256 signature, so codes cannot be forged or edited, and they carry no personal data. Only the owner can get a booking's code, and not for a cancelled booking (`409 BOOKING_CANCELLED`). Check-in is for admins only and admits a ticket once: a second scan → `409 ALREADY_CHECKED_IN` with the time it was used; forged, altered or unknown codes → `400 INVALID_TICKET`; cancelled → `409 TICKET_CANCELLED`. A single conditional update means two scanners can't both admit the same ticket. A checked-in booking can't be cancelled (`409 ALREADY_CHECKED_IN`). |
+| AI search | The AI only proposes filters, as JSON in a fixed schema (structured output). They are checked with the same rules as a hand-written search (known category, `YYYY-MM-DD` dates, `from` ≤ `to`, `minPrice` ≤ `maxPrice`) before the normal search runs them, so the AI can never touch data directly. No key, a failed call, a refusal or invalid filters → keyword search with a `notice`. Questions are 1–200 characters; 10 AI searches per user per minute (`429 RATE_LIMITED`). The API key stays on the server. |
 | Cancellation | Only the booking's owner (`403` for anyone else, including admins), only before the event starts (`400 EVENT_STARTED`), only once (`409 ALREADY_CANCELLED`). Returns the tickets to the event. |
 
 Housekeeping runs lazily: before any request that reads or changes seats, timed-out holds give their seats back and free seats are offered to waitlists, in one transaction. So freed seats always reach the waitlist before anyone else can see or take them, no background job is needed, and tests control time with the injectable clock.
@@ -77,6 +79,8 @@ npm run dev
 | `JWT_SECRET` | random per start | Token signing secret; ticket QR codes are signed with a key derived from it. Set this, or logins and QR codes stop working after a restart |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@example.com` / `Admin@12345` | Admin account created on start-up |
 | `CORS_ORIGIN` | `http://localhost:5173` | Allowed browser origin |
+| `ANTHROPIC_API_KEY` | not set | Turns on AI search. Without it, AI search falls back to keyword search and everything else works the same |
+| `AI_SEARCH_MODEL` | `claude-opus-5-5` | Claude model used for AI search |
 
 ### 2. Frontend (http://localhost:5173)
 
@@ -101,10 +105,10 @@ cd frontend && npm test
 
 ## Test report
 
-**Backend: 139 tests passing, 98.7 % statement / 99.6 % line coverage. Frontend: 37 tests passing.**
+**Backend: 151 tests passing, 98.5 % statement / 99.6 % line coverage. Frontend: 42 tests passing.**
 The full output, with every test name and the coverage table, is in [`docs/test-report.md`](docs/test-report.md).
 
-API tests go through HTTP with Supertest against a real SQLite database (a fresh in-memory instance per test). An injectable clock lets tests move time forward to check the "event started" rules deterministically.
+API tests go through HTTP with Supertest against a real SQLite database (a fresh in-memory instance per test). An injectable clock lets tests move time forward to check the "event started" rules deterministically. AI search tests use a fake interpreter and a fake Anthropic client, so they never call the real API, need no key and cost nothing.
 
 ---
 
@@ -119,6 +123,7 @@ Errors are always shaped as `{ "error": { "code": "...", "message": "...", "deta
 | POST | `/api/auth/login` | Public | `{ email, password }` → `{ token, user }` |
 | GET | `/api/events` | User | Upcoming events, soonest first |
 | GET | `/api/events/search` | User | Query: `name`, `venue`, `category`, `from`, `to`, `minPrice`, `maxPrice` |
+| GET | `/api/events/ai-search?q=` | User | Plain-language search → `{ query, source: "ai" \| "keyword", filters, events, notice? }` |
 | GET | `/api/events/:id` | User | Single event |
 | POST | `/api/events` | Admin | `{ code, name, venue, category, startsAt, price, seatsAvailable, description? }` |
 | PUT | `/api/events/:id` | Admin | Partial update |
@@ -152,12 +157,14 @@ backend/src
 ├── services/            business rules (Auth, Event, Booking, Hold, Waitlist, Ticket); no HTTP knowledge
 ├── routes/              thin Express handlers: validate → call service → respond
 ├── tickets/             ticket-code signing and verification
+├── ai/                  plain-language search: the interpreter interface and the Claude adapter
 ├── middleware/          JWT auth, admin guard, housekeeping (expire holds, offer seats), error → JSON
 └── validation/          zod request schemas
 ```
 
 - **Single responsibility:** routes deal with HTTP, services with rules, repositories with SQL.
-- **Dependency injection:** `createApp({ db, jwtSecret, now })` lets tests swap in an in-memory database and a controllable clock.
+- **Dependency injection:** `createApp({ db, jwtSecret, now, searchInterpreter })` lets tests swap in an in-memory database, a controllable clock and a fake AI.
+- **AI behind an interface:** services depend on `SearchInterpreter`, not on the Anthropic SDK. The AI's output is treated as untrusted input and validated like any request.
 - **Typed domain errors** (`ConflictError`, `BusinessRuleError`, …) carry a status and a stable `code`, so the frontend can show clear messages.
 
 ---
@@ -171,7 +178,7 @@ Every v2 feature builds on the same idea, the seat hold, and is developed test-f
 | 1 | **Seat holds** (10-minute reservation during checkout) | Seats can't be taken by someone else while you pay; unpaid seats return automatically | ✅ Done |
 | 2 | **Waitlist** | Sold-out events: when seats free up, the next person in line is offered them as a 30-minute hold | ✅ Done |
 | 3 | **QR tickets + door check-in** | Signed QR codes; staff scan at the door, and copied or reused tickets are rejected | ✅ Done |
-| 4 | **AI search** | "comedy this weekend under ₹1000" becomes checked filters for the normal search, with a keyword fallback | Planned |
+| 4 | **AI search** | "comedy this weekend under ₹1000" becomes checked filters for the normal search, with a keyword fallback | ✅ Done |
 | 5 | **AI agent access (MCP)** | Claude or ChatGPT can find events and hold seats; a person always confirms the purchase in the app | Planned |
 
 ---
