@@ -4,6 +4,9 @@ A full-stack event ticket booking app built test-first for the Incubyte TDD kata
 Users register, browse and search upcoming events, book tickets and cancel bookings.
 Admins create, edit and delete events and release extra seats.
 
+> **Branches.** The version submitted for the assessment is tagged [`assessment-submission`](https://github.com/Atharvaj146/TicketTide/tree/assessment-submission) and lives on `main`.
+> The `v2` branch keeps building on it: see [v2 roadmap](#v2-roadmap).
+
 | Layer | Tech |
 |---|---|
 | Backend | Node.js 24, TypeScript, Express 5, SQLite (`node:sqlite`, file-backed), JWT (`jsonwebtoken`), `bcryptjs`, `zod` |
@@ -23,7 +26,7 @@ Admins create, edit and delete events and release extra seats.
 - **Discover:** search as you type, category chips, venue, date-range and price-range filters, and sorting (soonest, price, most seats). Filters live in the URL, so a search can be shared or bookmarked.
 - **Event page:** large photo, date, venue and seats left; *Selling fast* when 10 or fewer seats remain; **Add to calendar** (.ics), **Share** and **Open in Maps**.
 - **Ticket selection:** an animated stepper from 1 up to the seats left, with the total updating live. The **Book** button (*Continue*) is disabled and says *Sold out* or *Event started* when booking is not possible.
-- **Checkout:** order summary, one-click confirmation, then an animated e-ticket with a booking reference (e.g. `TT-000042`).
+- **Checkout:** your seats are **held for 10 minutes** as soon as checkout opens, with a live countdown (amber in the last minute). Confirm to get an animated e-ticket with a booking reference (e.g. `TT-000042`). Going back releases the seats; an unpaid hold expires and the seats go back on sale.
 - **My Tickets:** bookings shown as tickets in *Upcoming* and *Past & cancelled* tabs, with active spend. **Cancel** appears only on bookings that can still be cancelled, and asks for confirmation.
 - Responsive from 375 px phones upwards. Respects *reduced motion* settings.
 
@@ -39,7 +42,10 @@ Admins create, edit and delete events and release extra seats.
 | Ticket count | Must be a whole number ≥ 1 (`400 VALIDATION_ERROR`) and ≤ seats available (`400 NOT_ENOUGH_SEATS`). Seats are unchanged on rejection. |
 | No past events | Booking an event at or after its start time → `400 EVENT_STARTED`. New events must start in the future. |
 | Booking record | Stores user, event, tickets, total price (price at booking time × tickets), booked-at time and status `confirmed` / `cancelled`. A later price change does not affect existing bookings. |
+| Seat holds | A hold takes its seats off sale at once and keeps the price at that moment. It lasts 10 minutes and never past the event start. One active hold per user per event (a new one replaces the old). Confirming after expiry → `409 HOLD_EXPIRED`; confirming or releasing twice → `409 HOLD_NOT_ACTIVE`; only the owner can see or use it (`403`). |
 | Cancellation | Only the booking's owner (`403` for anyone else, including admins), only before the event starts (`400 EVENT_STARTED`), only once (`409 ALREADY_CANCELLED`). Returns the tickets to the event. |
+
+Expired holds are returned lazily: before any request that reads or changes seat counts, timed-out holds give their seats back in one transaction. No background job is needed, and tests control expiry with the injectable clock.
 
 Booking and cancellation each run in a single SQLite transaction, so seat counts and booking rows cannot drift apart. Money is stored as integer paise to avoid floating-point errors.
 
@@ -90,7 +96,7 @@ cd frontend && npm test
 
 ## Test report
 
-**Backend: 81 tests passing, 97.7 % statement / 99.3 % line coverage. Frontend: 24 tests passing.**
+**Backend: 99 tests passing, 98.3 % statement / 99.5 % line coverage. Frontend: 28 tests passing.**
 The full output, with every test name and the coverage table, is in [`docs/test-report.md`](docs/test-report.md).
 
 API tests go through HTTP with Supertest against a real SQLite database (a fresh in-memory instance per test). An injectable clock lets tests move time forward to check the "event started" rules deterministically.
@@ -114,6 +120,10 @@ Errors are always shaped as `{ "error": { "code": "...", "message": "...", "deta
 | DELETE | `/api/events/:id` | Admin | `204`. Also removes the event's bookings |
 | POST | `/api/events/:id/add-seats` | Admin | `{ "seats": 50 }` |
 | POST | `/api/events/:id/book` | User | `{ "tickets": 2 }` → booking |
+| POST | `/api/events/:id/holds` | User | `{ "tickets": 2 }` → hold, seats reserved for 10 minutes |
+| GET | `/api/holds/:id` | Owner | The hold and its status (`active`, `confirmed`, `released`, `expired`) |
+| POST | `/api/holds/:id/confirm` | Owner | Turns the hold into a booking (`201`) |
+| DELETE | `/api/holds/:id` | Owner | Releases the seats now |
 | GET | `/api/bookings/me` | User | The caller's bookings, newest first |
 | POST | `/api/bookings/:id/cancel` | Owner | Cancels and returns seats |
 
@@ -128,8 +138,8 @@ Search dates accept ISO date-times or plain `YYYY-MM-DD`. A plain `to` date incl
 backend/src
 ├── app.ts               composition root: repositories → services → routes
 ├── db/                  schema + transaction helper
-├── repositories/        all SQL (User, Event, Booking)
-├── services/            business rules (Auth, Event, Booking); no HTTP knowledge
+├── repositories/        all SQL (User, Event, Booking, Hold)
+├── services/            business rules (Auth, Event, Booking, Hold); no HTTP knowledge
 ├── routes/              thin Express handlers: validate → call service → respond
 ├── middleware/          JWT auth, admin guard, error → JSON mapping
 └── validation/          zod request schemas
@@ -138,6 +148,20 @@ backend/src
 - **Single responsibility:** routes deal with HTTP, services with rules, repositories with SQL.
 - **Dependency injection:** `createApp({ db, jwtSecret, now })` lets tests swap in an in-memory database and a controllable clock.
 - **Typed domain errors** (`ConflictError`, `BusinessRuleError`, …) carry a status and a stable `code`, so the frontend can show clear messages.
+
+---
+
+## v2 roadmap
+
+Every v2 feature builds on the same idea, the seat hold, and is developed test-first like the rest.
+
+| # | Feature | Problem it solves | Status |
+|---|---|---|---|
+| 1 | **Seat holds** (10-minute reservation during checkout) | Seats can't be taken by someone else while you pay; unpaid seats return automatically | ✅ Done |
+| 2 | **Waitlist** | Sold-out events: when seats free up, the next person in line is offered them as a hold | Planned |
+| 3 | **QR tickets + door check-in** | Signed QR codes; staff scan at the door, and copied or reused tickets are rejected | Planned |
+| 4 | **AI search** | "comedy this weekend under ₹1000" becomes checked filters for the normal search, with a keyword fallback | Planned |
+| 5 | **AI agent access (MCP)** | Claude or ChatGPT can find events and hold seats; a person always confirms the purchase in the app | Planned |
 
 ---
 
