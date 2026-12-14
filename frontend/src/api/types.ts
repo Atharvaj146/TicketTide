@@ -30,6 +30,8 @@ export interface Booking {
   status: 'confirmed' | 'cancelled'
   bookedAt: string
   cancelledAt: string | null
+  /** When the ticket was scanned at the door, or null. */
+  checkedInAt: string | null
   event: Pick<EventItem, 'id' | 'code' | 'name' | 'venue' | 'category' | 'startsAt'>
 }
 

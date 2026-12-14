@@ -39,4 +39,25 @@ describe('BookingCard', () => {
     render(<BookingCard booking={booking} now={new Date(booking.event.startsAt)} onCancel={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /cancel booking/i })).not.toBeInTheDocument()
   })
+
+  it('opens the QR ticket of a confirmed booking', async () => {
+    const onShowTicket = vi.fn()
+    const booking = aBooking()
+    render(<BookingCard booking={booking} now={NOW} onCancel={vi.fn()} onShowTicket={onShowTicket} />)
+
+    await userEvent.click(screen.getByRole('button', { name: /show ticket/i }))
+
+    expect(onShowTicket).toHaveBeenCalledWith(booking)
+  })
+
+  it('has no QR ticket for a cancelled booking', () => {
+    render(<BookingCard booking={aBooking({ status: 'cancelled' })} now={NOW} onCancel={vi.fn()} onShowTicket={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: /show ticket/i })).not.toBeInTheDocument()
+  })
+
+  it('marks a ticket used at the door as checked in, with no Cancel', () => {
+    render(<BookingCard booking={aBooking({ checkedInAt: '2030-03-15T19:05:00.000Z' })} now={NOW} onCancel={vi.fn()} onShowTicket={vi.fn()} />)
+    expect(screen.getByText(/checked in/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /cancel booking/i })).not.toBeInTheDocument()
+  })
 })

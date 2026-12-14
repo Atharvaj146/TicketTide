@@ -26,6 +26,7 @@ export function aBooking(overrides: Partial<Booking> = {}): Booking {
     status: 'confirmed',
     bookedAt: '2029-12-30T09:00:00.000Z',
     cancelledAt: null,
+    checkedInAt: null,
     event: { id: 1, code: 'ROCK-2030', name: 'Rock Night', venue: 'NSCI Dome, Mumbai', category: 'concert', startsAt: '2030-03-15T19:30:00.000Z' },
     ...overrides,
   }
