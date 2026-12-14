@@ -45,3 +45,15 @@ export interface Hold {
   bookingId: number | null
   event: Pick<EventItem, 'id' | 'code' | 'name' | 'venue' | 'category' | 'startsAt'>
 }
+
+/** A place in an event's waitlist. `offered` comes with a hold to complete the booking. */
+export interface WaitlistEntry {
+  id: number
+  userId: number
+  tickets: number
+  status: 'waiting' | 'offered' | 'booked' | 'missed' | 'left'
+  position: number | null
+  joinedAt: string
+  hold: { id: number; expiresAt: string } | null
+  event: Pick<EventItem, 'id' | 'code' | 'name' | 'venue' | 'category' | 'startsAt'>
+}
