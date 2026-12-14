@@ -174,15 +174,24 @@ backend/src
 
 ## Deployment
 
-One free [Render](https://render.com) web service runs everything: it builds the React app, and the Express server hosts both the API and the website from the same address (so no CORS setup and no API URL to configure). The setup is in [`render.yaml`](render.yaml).
+The website runs on [Vercel](https://vercel.com) and the API with its SQLite database on a free [Render](https://render.com) web service. (Vercel's serverless functions have no lasting disk, so they can't keep a SQLite file.)
 
+**1. API on Render** ([`render.yaml`](render.yaml))
 1. Render dashboard → **New → Blueprint** → choose this repository and the `v2` branch.
 2. Enter `ADMIN_PASSWORD` and `OPENROUTER_API_KEY` when asked (they are never committed), then **Apply**.
-3. Render builds the app and gives it a URL such as `https://tickettide.onrender.com`.
+3. Note the API's URL, e.g. `https://tickettide-api.onrender.com`.
 
-Free-plan trade-offs: the service sleeps after about 15 minutes without visits (the next visit takes up to a minute), and there is no persistent disk, so the database starts fresh on each restart. The demo events are loaded again on start, and everyone is signed out. For data that survives restarts, add a Render disk mounted at `backend/data` and set `JWT_SECRET`.
+**2. Website on Vercel** ([`frontend/vercel.json`](frontend/vercel.json) sends every page link to the React app)
+1. Vercel → **Add New → Project** → import this repository, set **Root Directory** to `frontend`.
+2. Add the environment variable `VITE_API_URL` = the Render URL (without `/api`), then **Deploy**.
+3. In Settings → Git, set the production branch to `v2`.
+4. If the site's address is not `https://tickettide.vercel.app`, set `CORS_ORIGIN` on Render to it.
+
+Free-plan trade-offs: the API sleeps after about 15 minutes without visits (the next visit takes up to a minute), and there is no persistent disk, so the database starts fresh on each restart: the demo events are loaded again and everyone is signed out. For data that survives restarts, add a Render disk mounted at `backend/data` and set `JWT_SECRET`.
 
 If you set an AI key on a public demo, also set a spending limit for that key in OpenRouter: anyone can sign up, and the per-user rate limit alone does not cap the bill.
+
+The API can also host the built website itself (`STATIC_DIR=../frontend/dist`), for a single-server setup.
 
 ---
 

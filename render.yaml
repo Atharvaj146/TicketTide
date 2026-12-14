@@ -1,19 +1,21 @@
-# Render Blueprint: one free web service hosts the API and the built React app.
+# Render Blueprint for the API (the website is on Vercel, see frontend/vercel.json).
 # Deploy: Render dashboard → New → Blueprint → pick this repo and the v2 branch.
 services:
   - type: web
-    name: tickettide
+    name: tickettide-api
     runtime: node
     plan: free
     branch: v2
-    buildCommand: npm ci --include=dev --prefix backend && npm ci --include=dev --prefix frontend && npm run build --prefix frontend
-    startCommand: cd backend && npm start
+    rootDir: backend
+    buildCommand: npm ci --include=dev
+    startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "24"
-      - key: STATIC_DIR
-        value: ../frontend/dist
+      # The website's address on Vercel; the API accepts browser requests only from it.
+      - key: CORS_ORIGIN
+        value: https://tickettide.vercel.app
       # The free plan has no persistent disk: the database starts empty on every
       # restart, so demo events are loaded on start.
       - key: SEED_DEMO_DATA
