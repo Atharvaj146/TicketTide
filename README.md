@@ -27,6 +27,7 @@ Admins create, edit and delete events and release extra seats.
 - **Event page:** large photo, date, venue and seats left; *Selling fast* when 10 or fewer seats remain; **Add to calendar** (.ics), **Share** and **Open in Maps**.
 - **Ticket selection:** an animated stepper from 1 up to the seats left, with the total updating live. The **Book** button (*Continue*) is disabled and says *Sold out* or *Event started* when booking is not possible.
 - **Checkout:** your seats are **held for 10 minutes** as soon as checkout opens, with a live countdown (amber in the last minute). Confirm to get an animated e-ticket with a booking reference (e.g. `TT-000042`). Going back releases the seats; an unpaid hold expires and the seats go back on sale.
+- **Waitlist:** when an event is sold out, or has fewer seats left than you need, join its waitlist from the event page. When seats free up (a cancellation, a released or expired hold, or the admin adding seats), the earliest person in line whose request fits gets them **held for 30 minutes**, with a *Complete booking* link and countdown in My Tickets.
 - **My Tickets:** bookings shown as tickets in *Upcoming* and *Past & cancelled* tabs, with active spend. **Cancel** appears only on bookings that can still be cancelled, and asks for confirmation.
 - Responsive from 375 px phones upwards. Respects *reduced motion* settings.
 
@@ -43,9 +44,10 @@ Admins create, edit and delete events and release extra seats.
 | No past events | Booking an event at or after its start time → `400 EVENT_STARTED`. New events must start in the future. |
 | Booking record | Stores user, event, tickets, total price (price at booking time × tickets), booked-at time and status `confirmed` / `cancelled`. A later price change does not affect existing bookings. |
 | Seat holds | A hold takes its seats off sale at once and keeps the price at that moment. It lasts 10 minutes and never past the event start. One active hold per user per event (a new one replaces the old). Confirming after expiry → `409 HOLD_EXPIRED`; confirming or releasing twice → `409 HOLD_NOT_ACTIVE`; only the owner can see or use it (`403`). |
+| Waitlist | Join only when fewer seats are free than you need (`400 SEATS_AVAILABLE` otherwise) and before the event starts; one open place per user per event (`409 ALREADY_ON_WAITLIST`). Free seats go to the earliest entry that fits; someone needing more seats keeps their place. An offer is a 30-minute hold: confirmed → `booked`, not confirmed in time → `missed` and the seats pass to the next person. Leave only while waiting (`409 NOT_WAITING`). |
 | Cancellation | Only the booking's owner (`403` for anyone else, including admins), only before the event starts (`400 EVENT_STARTED`), only once (`409 ALREADY_CANCELLED`). Returns the tickets to the event. |
 
-Expired holds are returned lazily: before any request that reads or changes seat counts, timed-out holds give their seats back in one transaction. No background job is needed, and tests control expiry with the injectable clock.
+Housekeeping runs lazily: before any request that reads or changes seats, timed-out holds give their seats back and free seats are offered to waitlists, in one transaction. So freed seats always reach the waitlist before anyone else can see or take them, no background job is needed, and tests control time with the injectable clock.
 
 Booking and cancellation each run in a single SQLite transaction, so seat counts and booking rows cannot drift apart. Money is stored as integer paise to avoid floating-point errors.
 
@@ -96,7 +98,7 @@ cd frontend && npm test
 
 ## Test report
 
-**Backend: 99 tests passing, 98.3 % statement / 99.5 % line coverage. Frontend: 28 tests passing.**
+**Backend: 116 tests passing, 98.6 % statement / 99.5 % line coverage. Frontend: 31 tests passing.**
 The full output, with every test name and the coverage table, is in [`docs/test-report.md`](docs/test-report.md).
 
 API tests go through HTTP with Supertest against a real SQLite database (a fresh in-memory instance per test). An injectable clock lets tests move time forward to check the "event started" rules deterministically.
@@ -124,6 +126,9 @@ Errors are always shaped as `{ "error": { "code": "...", "message": "...", "deta
 | GET | `/api/holds/:id` | Owner | The hold and its status (`active`, `confirmed`, `released`, `expired`) |
 | POST | `/api/holds/:id/confirm` | Owner | Turns the hold into a booking (`201`) |
 | DELETE | `/api/holds/:id` | Owner | Releases the seats now |
+| POST | `/api/events/:id/waitlist` | User | `{ "tickets": 2 }` → waitlist entry with `position` |
+| GET | `/api/waitlist/me` | User | The caller's entries: `waiting`, `offered` (with `hold`), `booked`, `missed`, `left` |
+| DELETE | `/api/waitlist/:id` | Owner | Leave the queue while waiting |
 | GET | `/api/bookings/me` | User | The caller's bookings, newest first |
 | POST | `/api/bookings/:id/cancel` | Owner | Cancels and returns seats |
 
@@ -138,10 +143,10 @@ Search dates accept ISO date-times or plain `YYYY-MM-DD`. A plain `to` date incl
 backend/src
 ├── app.ts               composition root: repositories → services → routes
 ├── db/                  schema + transaction helper
-├── repositories/        all SQL (User, Event, Booking, Hold)
-├── services/            business rules (Auth, Event, Booking, Hold); no HTTP knowledge
+├── repositories/        all SQL (User, Event, Booking, Hold, Waitlist)
+├── services/            business rules (Auth, Event, Booking, Hold, Waitlist); no HTTP knowledge
 ├── routes/              thin Express handlers: validate → call service → respond
-├── middleware/          JWT auth, admin guard, error → JSON mapping
+├── middleware/          JWT auth, admin guard, housekeeping (expire holds, offer seats), error → JSON
 └── validation/          zod request schemas
 ```
 
@@ -158,7 +163,7 @@ Every v2 feature builds on the same idea, the seat hold, and is developed test-f
 | # | Feature | Problem it solves | Status |
 |---|---|---|---|
 | 1 | **Seat holds** (10-minute reservation during checkout) | Seats can't be taken by someone else while you pay; unpaid seats return automatically | ✅ Done |
-| 2 | **Waitlist** | Sold-out events: when seats free up, the next person in line is offered them as a hold | Planned |
+| 2 | **Waitlist** | Sold-out events: when seats free up, the next person in line is offered them as a 30-minute hold | ✅ Done |
 | 3 | **QR tickets + door check-in** | Signed QR codes; staff scan at the door, and copied or reused tickets are rejected | Planned |
 | 4 | **AI search** | "comedy this weekend under ₹1000" becomes checked filters for the normal search, with a keyword fallback | Planned |
 | 5 | **AI agent access (MCP)** | Claude or ChatGPT can find events and hold seats; a person always confirms the purchase in the app | Planned |
