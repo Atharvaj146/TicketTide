@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import { resolve } from 'node:path';
 import type { SearchInterpreter } from './ai/searchInterpreter.js';
 import type { Database } from './db/database.js';
 import { requireAuth } from './middleware/auth.js';
@@ -34,6 +35,8 @@ export interface AppDependencies {
   corsOrigin?: string;
   /** Turns plain-language searches into filters. Without one, AI search falls back to keyword search. */
   searchInterpreter?: SearchInterpreter | null;
+  /** Folder of the built frontend. When set, this server also hosts the website (production). */
+  staticDir?: string;
 }
 
 /** Composition root: wires repositories -> services -> routes. */
@@ -80,6 +83,16 @@ export function createApp(deps: AppDependencies) {
   app.use('/api/check-in', authenticated, checkInRoutes(services.tickets));
   app.use('/api/holds', authenticated, tidy, holdRoutes(services.holds));
   app.use('/api/waitlist', authenticated, tidy, waitlistRoutes(services.waitlist));
+
+  if (deps.staticDir) {
+    const indexHtml = resolve(deps.staticDir, 'index.html');
+    app.use(express.static(deps.staticDir));
+    // Page links such as /events/3 belong to the React router: answer them with the app.
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+      res.sendFile(indexHtml);
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

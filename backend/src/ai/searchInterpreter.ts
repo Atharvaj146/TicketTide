@@ -46,3 +46,19 @@ export const AI_FILTERS_JSON_SCHEMA = {
     maxPrice: nullable({ type: 'number' }, 'Highest ticket price in rupees.'),
   },
 } as const;
+
+const WEEKDAY = new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' });
+const ISO_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }); // en-CA formats as YYYY-MM-DD
+
+/** The instructions every interpreter sends, with today's date so relative dates can be resolved. */
+export function searchSystemPrompt(today: Date): string {
+  return [
+    'You turn a ticket buyer’s request into search filters for an event booking site in India.',
+    `Today is ${WEEKDAY.format(today)}, ${ISO_DAY.format(today)} (India time).`,
+    `Categories: ${EVENT_CATEGORIES.join(', ')}.`,
+    'Set a field only when the request asks for it; otherwise use null. Do not guess.',
+    'Prices are in rupees. "Under 1000" means maxPrice 1000; "free" means maxPrice 0.',
+    'Resolve relative dates from today: "this weekend" is the coming Saturday to Sunday (today to Sunday if today is a weekend day), "tonight" is today, "next month" is the whole of next calendar month.',
+    'Use keywords only for a specific artist, team or event name that the other fields cannot express.',
+  ].join('\n');
+}

@@ -14,7 +14,7 @@ describe('seedDemoEvents', () => {
 
     const events = new EventRepository(db).search({ startingAfter: now });
     expect(events).toHaveLength(7);
-    expect(events.every((event) => event.startsAt > now)).toBe(true);
+    expect(events.every((event) => new Date(event.startsAt) > now)).toBe(true);
   });
 
   it('adds nothing twice, so it is safe to run on every start', () => {

@@ -1,0 +1,30 @@
+# Render Blueprint: one free web service hosts the API and the built React app.
+# Deploy: Render dashboard → New → Blueprint → pick this repo and the v2 branch.
+services:
+  - type: web
+    name: tickettide
+    runtime: node
+    plan: free
+    branch: v2
+    buildCommand: npm ci --include=dev --prefix backend && npm ci --include=dev --prefix frontend && npm run build --prefix frontend
+    startCommand: cd backend && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: STATIC_DIR
+        value: ../frontend/dist
+      # The free plan has no persistent disk: the database starts empty on every
+      # restart, so demo events are loaded on start.
+      - key: SEED_DEMO_DATA
+        value: "true"
+      # JWT_SECRET is left unset on purpose: with a database that resets on restart,
+      # a fresh random secret also signs everyone out, so no old token can point at
+      # an account that no longer exists. Set it if you add a persistent disk.
+      - key: ADMIN_EMAIL
+        value: admin@example.com
+      # Entered by you in the Render dashboard; never committed.
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false

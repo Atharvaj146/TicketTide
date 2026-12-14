@@ -79,8 +79,11 @@ npm run dev
 | `JWT_SECRET` | random per start | Token signing secret; ticket QR codes are signed with a key derived from it. Set this, or logins and QR codes stop working after a restart |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@example.com` / `Admin@12345` | Admin account created on start-up |
 | `CORS_ORIGIN` | `http://localhost:5173` | Allowed browser origin |
-| `ANTHROPIC_API_KEY` | not set | Turns on AI search. Without it, AI search falls back to keyword search and everything else works the same |
-| `AI_SEARCH_MODEL` | `claude-opus-5-5` | Claude model used for AI search |
+| `OPENROUTER_API_KEY` | not set | Turns on AI search through [OpenRouter](https://openrouter.ai). Without a key, AI search falls back to keyword search and everything else works the same |
+| `ANTHROPIC_API_KEY` | not set | Alternative: AI search through the Anthropic API directly (used only when no OpenRouter key is set) |
+| `AI_SEARCH_MODEL` | `anthropic/claude-opus-5.5` (OpenRouter), `claude-opus-5-5` (Anthropic) | Model used for AI search. `anthropic/claude-haiku-5.5` costs far less and is enough for this task |
+| `STATIC_DIR` | not set | Folder of the built frontend. When set, the API server also hosts the website (production) |
+| `SEED_DEMO_DATA` | `false` | `true` loads the demo events on start |
 
 ### 2. Frontend (http://localhost:5173)
 
@@ -108,7 +111,7 @@ cd frontend && npm test
 **Backend: 151 tests passing, 98.5 % statement / 99.6 % line coverage. Frontend: 42 tests passing.**
 The full output, with every test name and the coverage table, is in [`docs/test-report.md`](docs/test-report.md).
 
-API tests go through HTTP with Supertest against a real SQLite database (a fresh in-memory instance per test). An injectable clock lets tests move time forward to check the "event started" rules deterministically. AI search tests use a fake interpreter and a fake Anthropic client, so they never call the real API, need no key and cost nothing.
+API tests go through HTTP with Supertest against a real SQLite database (a fresh in-memory instance per test). An injectable clock lets tests move time forward to check the "event started" rules deterministically. AI search tests use a fake interpreter, a fake Anthropic client and a fake `fetch` for OpenRouter, so they never call the real API, need no key and cost nothing.
 
 ---
 
@@ -157,15 +160,29 @@ backend/src
 ├── services/            business rules (Auth, Event, Booking, Hold, Waitlist, Ticket); no HTTP knowledge
 ├── routes/              thin Express handlers: validate → call service → respond
 ├── tickets/             ticket-code signing and verification
-├── ai/                  plain-language search: the interpreter interface and the Claude adapter
+├── ai/                  plain-language search: the interpreter interface, OpenRouter and Claude adapters
 ├── middleware/          JWT auth, admin guard, housekeeping (expire holds, offer seats), error → JSON
 └── validation/          zod request schemas
 ```
 
 - **Single responsibility:** routes deal with HTTP, services with rules, repositories with SQL.
-- **Dependency injection:** `createApp({ db, jwtSecret, now, searchInterpreter })` lets tests swap in an in-memory database, a controllable clock and a fake AI.
+- **Dependency injection:** `createApp({ db, jwtSecret, now, searchInterpreter, staticDir })` lets tests swap in an in-memory database, a controllable clock and a fake AI.
 - **AI behind an interface:** services depend on `SearchInterpreter`, not on the Anthropic SDK. The AI's output is treated as untrusted input and validated like any request.
 - **Typed domain errors** (`ConflictError`, `BusinessRuleError`, …) carry a status and a stable `code`, so the frontend can show clear messages.
+
+---
+
+## Deployment
+
+One free [Render](https://render.com) web service runs everything: it builds the React app, and the Express server hosts both the API and the website from the same address (so no CORS setup and no API URL to configure). The setup is in [`render.yaml`](render.yaml).
+
+1. Render dashboard → **New → Blueprint** → choose this repository and the `v2` branch.
+2. Enter `ADMIN_PASSWORD` and `OPENROUTER_API_KEY` when asked (they are never committed), then **Apply**.
+3. Render builds the app and gives it a URL such as `https://tickettide.onrender.com`.
+
+Free-plan trade-offs: the service sleeps after about 15 minutes without visits (the next visit takes up to a minute), and there is no persistent disk, so the database starts fresh on each restart. The demo events are loaded again on start, and everyone is signed out. For data that survives restarts, add a Render disk mounted at `backend/data` and set `JWT_SECRET`.
+
+If you set an AI key on a public demo, also set a spending limit for that key in OpenRouter: anyone can sign up, and the per-user rate limit alone does not cap the bill.
 
 ---
 

@@ -1,23 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
-import { EVENT_CATEGORIES } from '../validation/eventSchemas.js';
-import { AI_FILTERS_JSON_SCHEMA, type SearchInterpreter } from './searchInterpreter.js';
+import { AI_FILTERS_JSON_SCHEMA, searchSystemPrompt, type SearchInterpreter } from './searchInterpreter.js';
 
 export const DEFAULT_AI_SEARCH_MODEL = 'claude-opus-5-5';
-
-const WEEKDAY = new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' });
-const ISO_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }); // en-CA formats as YYYY-MM-DD
-
-function systemPrompt(today: Date): string {
-  return [
-    'You turn a ticket buyer’s request into search filters for an event booking site in India.',
-    `Today is ${WEEKDAY.format(today)}, ${ISO_DAY.format(today)} (India time).`,
-    `Categories: ${EVENT_CATEGORIES.join(', ')}.`,
-    'Set a field only when the request asks for it; otherwise use null. Do not guess.',
-    'Prices are in rupees. "Under 1000" means maxPrice 1000; "free" means maxPrice 0.',
-    'Resolve relative dates from today: "this weekend" is the coming Saturday to Sunday (today to Sunday if today is a weekend day), "tonight" is today, "next month" is the whole of next calendar month.',
-    'Use keywords only for a specific artist, team or event name that the other fields cannot express.',
-  ].join('\n');
-}
 
 /**
  * Uses Claude with structured output, so the reply is JSON in the filter
@@ -39,7 +23,7 @@ export class ClaudeSearchInterpreter implements SearchInterpreter {
       fallbacks: 'default',
       // A short extraction: low effort keeps it fast and cheap.
       output_config: { effort: 'low', format: { type: 'json_schema', schema: AI_FILTERS_JSON_SCHEMA } },
-      system: systemPrompt(today),
+      system: searchSystemPrompt(today),
       messages: [{ role: 'user', content: query }],
     });
 
