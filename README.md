@@ -111,7 +111,7 @@ cd frontend && npm test
 
 ## Test report
 
-**Backend: 151 tests passing, 98.5 % statement / 99.6 % line coverage. Frontend: 42 tests passing.**
+**Backend: 169 tests passing, 98.5 % statement / 99.7 % line coverage. Frontend: 42 tests passing.**
 The full output, with every test name and the coverage table, is in [`docs/test-report.md`](docs/test-report.md).
 
 API tests go through HTTP with Supertest against a real SQLite database (a fresh in-memory instance per test). An injectable clock lets tests move time forward to check the "event started" rules deterministically. AI search tests use a fake interpreter, a fake Anthropic client and a fake `fetch` for Groq and OpenRouter, so they never call the real API, need no key and cost nothing.

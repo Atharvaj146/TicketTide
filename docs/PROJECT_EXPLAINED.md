@@ -118,7 +118,7 @@ Every feature followed **red → green**:
 
 The git history shows these pairs (`test(...)` then `feat(...)`).
 
-- **Backend: 165 tests** with Vitest + Supertest. They call the real HTTP API against a real SQLite database (a fresh in-memory one per test), so they test what users actually hit. Coverage is about 98%.
+- **Backend: 169 tests** with Vitest + Supertest. They call the real HTTP API against a real SQLite database (a fresh in-memory one per test), so they test what users actually hit. Coverage is about 98%.
 - **Frontend: 42 tests** with Vitest + Testing Library.
 - AI tests use a fake AI and a fake network, so they never call a real AI, need no key and cost nothing.
 - Features were also checked by hand in a real browser, which caught bugs tests missed: a stray seat hold when leaving checkout, and AI filters not showing in the filter bar.
