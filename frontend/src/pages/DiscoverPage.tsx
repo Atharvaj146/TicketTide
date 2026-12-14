@@ -4,6 +4,7 @@ import type { SearchFilters } from '../api/client'
 import type { EventItem } from '../api/types'
 import { EventCard } from '../components/events/EventCard'
 import { EmptyState, EventGridSkeleton } from '../components/events/EventSkeleton'
+import { AiSearchBox } from '../components/events/AiSearchBox'
 import { FilterBar, type SortKey } from '../components/events/FilterBar'
 import { WordReveal } from '../components/motion/primitives'
 import { useEvents } from '../hooks/useEvents'
@@ -50,6 +51,7 @@ export function DiscoverPage() {
         </h1>
       </header>
 
+      <AiSearchBox onFilters={(result) => update(result.filters)} />
       <FilterBar filters={filters} sort={sort} onChange={(next) => update(next)} onSortChange={(next) => update(filters, next)} />
 
       <section className="mt-12" aria-live="polite">

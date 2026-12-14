@@ -51,6 +51,15 @@ const post = <T>(path: string, data?: unknown) => request<T>(path, { method: 'PO
 export type EventInput = Omit<EventItem, 'id'>
 export type SearchFilters = Partial<Record<'name' | 'venue' | 'category' | 'from' | 'to' | 'minPrice' | 'maxPrice', string>>
 
+export interface AiSearchResult {
+  query: string
+  /** `ai` when the AI's filters were used; `keyword` when it fell back to matching event names. */
+  source: 'ai' | 'keyword'
+  filters: SearchFilters
+  events: EventItem[]
+  notice?: string
+}
+
 export const api = {
   register: (data: { name: string; email: string; password: string }) => post<{ token: string; user: User }>('/auth/register', data),
   login: (data: { email: string; password: string }) => post<{ token: string; user: User }>('/auth/login', data),
@@ -61,6 +70,8 @@ export const api = {
     const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v && v.trim() !== '') as [string, string][])
     return request<EventItem[]>(`/events/search?${params}`)
   },
+  /** Plain-language search: returns the filters it was understood as, and the matching events. */
+  aiSearch: (q: string) => request<AiSearchResult>(`/events/ai-search?${new URLSearchParams({ q })}`),
   createEvent: (data: EventInput) => post<EventItem>('/events', data),
   updateEvent: (id: number, data: Partial<EventInput>) => request<EventItem>(`/events/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteEvent: (id: number) => request<void>(`/events/${id}`, { method: 'DELETE' }),
