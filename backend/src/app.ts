@@ -2,19 +2,23 @@ import express from 'express';
 import cors from 'cors';
 import type { Database } from './db/database.js';
 import { requireAuth } from './middleware/auth.js';
+import { housekeeping } from './middleware/housekeeping.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { BookingRepository } from './repositories/bookingRepository.js';
 import { EventRepository } from './repositories/eventRepository.js';
 import { HoldRepository } from './repositories/holdRepository.js';
+import { WaitlistRepository } from './repositories/waitlistRepository.js';
 import { UserRepository } from './repositories/userRepository.js';
 import { authRoutes } from './routes/authRoutes.js';
 import { bookingRoutes, eventBookingRoutes } from './routes/bookingRoutes.js';
 import { eventRoutes } from './routes/eventRoutes.js';
-import { eventHoldRoutes, holdRoutes, releaseExpiredHolds } from './routes/holdRoutes.js';
+import { eventHoldRoutes, holdRoutes } from './routes/holdRoutes.js';
+import { eventWaitlistRoutes, waitlistRoutes } from './routes/waitlistRoutes.js';
 import { AuthService } from './services/authService.js';
 import { BookingService } from './services/bookingService.js';
 import { EventService } from './services/eventService.js';
 import { HoldService } from './services/holdService.js';
+import { WaitlistService } from './services/waitlistService.js';
 
 export interface AppDependencies {
   db: Database;
@@ -33,7 +37,8 @@ export function buildServices({ db, jwtSecret, now }: AppDependencies) {
   const bookingRepository = new BookingRepository(db);
   const bookings = new BookingService(db, eventRepository, bookingRepository, now);
   const holds = new HoldService(db, eventRepository, new HoldRepository(db), bookingRepository, now);
-  return { auth, events, bookings, holds };
+  const waitlist = new WaitlistService(db, eventRepository, new WaitlistRepository(db), holds, now);
+  return { auth, events, bookings, holds, waitlist };
 }
 
 export function createApp(deps: AppDependencies) {
@@ -49,18 +54,20 @@ export function createApp(deps: AppDependencies) {
   app.use('/api/auth', authRoutes(services.auth));
 
   const authenticated = requireAuth(services.auth);
-  // Seat counts are only correct once timed-out holds have given their seats back.
-  const expireHolds = releaseExpiredHolds(services.holds);
+  // Expire timed-out holds and offer free seats to waitlists before seats are read or changed.
+  const tidy = housekeeping(services.holds, services.waitlist);
   app.use(
     '/api/events',
     authenticated,
-    expireHolds,
+    tidy,
     eventRoutes(services.events),
     eventBookingRoutes(services.bookings),
     eventHoldRoutes(services.holds),
+    eventWaitlistRoutes(services.waitlist),
   );
-  app.use('/api/bookings', authenticated, expireHolds, bookingRoutes(services.bookings));
-  app.use('/api/holds', authenticated, holdRoutes(services.holds));
+  app.use('/api/bookings', authenticated, tidy, bookingRoutes(services.bookings));
+  app.use('/api/holds', authenticated, tidy, holdRoutes(services.holds));
+  app.use('/api/waitlist', authenticated, tidy, waitlistRoutes(services.waitlist));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from 'express';
+import { Router } from 'express';
 import { currentUser } from '../middleware/auth.js';
 import type { HoldService } from '../services/holdService.js';
 import { validate } from '../validation/validate.js';
@@ -36,12 +36,4 @@ export function holdRoutes(holds: HoldService): Router {
   });
 
   return router;
-}
-
-/** Returns timed-out holds' seats before a request reads or changes seat counts. */
-export function releaseExpiredHolds(holds: HoldService): RequestHandler {
-  return (_req, _res, next) => {
-    holds.releaseExpired();
-    next();
-  };
 }

@@ -35,7 +35,8 @@ export class HoldService {
     });
   }
 
-  create(userId: number, eventId: number, tickets: number): Hold {
+  /** Reserves seats for `minutes` (10 by default), never past the event start. */
+  create(userId: number, eventId: number, tickets: number, minutes = this.holdMinutes): Hold {
     this.releaseExpired();
     return inTransaction(this.db, () => {
       const event = this.events.findById(eventId);
@@ -59,7 +60,7 @@ export class HoldService {
       }
 
       this.events.adjustSeats(eventId, -tickets);
-      const timeout = new Date(now.getTime() + this.holdMinutes * 60_000);
+      const timeout = new Date(now.getTime() + minutes * 60_000);
       const startsAt = new Date(event.startsAt);
       return this.holds.create({
         userId,

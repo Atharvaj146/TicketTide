@@ -171,6 +171,7 @@ describe('Waitlist', () => {
       await join(first, 10);
       await join(second, 10);
       await cancel(buyerToken, booking.id);
+      expect((await mine(first))[0].status).toBe('offered');
 
       clock.set('2030-01-01T10:30:00.000Z');
 

@@ -55,7 +55,20 @@ const SCHEMA = `
     booking_id        INTEGER REFERENCES bookings(id)
   );
 
+  -- A place in an event's queue. Once seats are offered, the entry points at
+  -- the hold, and the hold's status says whether the offer was booked or missed.
+  CREATE TABLE IF NOT EXISTS waitlist (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id   INTEGER NOT NULL REFERENCES users(id),
+    event_id  INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    tickets   INTEGER NOT NULL CHECK (tickets >= 1),
+    status    TEXT    NOT NULL CHECK (status IN ('waiting', 'offered', 'left')),
+    joined_at TEXT    NOT NULL,
+    hold_id   INTEGER REFERENCES holds(id) ON DELETE SET NULL
+  );
+
   CREATE INDEX IF NOT EXISTS idx_events_starts_at ON events(starts_at);
+  CREATE INDEX IF NOT EXISTS idx_waitlist_event_status ON waitlist(event_id, status);
   CREATE INDEX IF NOT EXISTS idx_bookings_user ON bookings(user_id);
   CREATE INDEX IF NOT EXISTS idx_holds_status_expiry ON holds(status, expires_at);
 `;
