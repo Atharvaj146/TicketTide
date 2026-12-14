@@ -15,7 +15,7 @@ export class TestClock {
   }
 }
 
-export function buildTestApp(options: Partial<Pick<AppDependencies, 'searchInterpreter'>> = {}) {
+export function buildTestApp(options: Partial<Pick<AppDependencies, 'searchInterpreter' | 'staticDir'>> = {}) {
   const db = createDatabase(':memory:');
   const clock = new TestClock();
   const app = createApp({ db, jwtSecret: JWT_SECRET, now: clock.now, ...options });
