@@ -13,12 +13,15 @@ import { authRoutes } from './routes/authRoutes.js';
 import { bookingRoutes, eventBookingRoutes } from './routes/bookingRoutes.js';
 import { eventRoutes } from './routes/eventRoutes.js';
 import { eventHoldRoutes, holdRoutes } from './routes/holdRoutes.js';
+import { bookingTicketRoutes, checkInRoutes } from './routes/ticketRoutes.js';
 import { eventWaitlistRoutes, waitlistRoutes } from './routes/waitlistRoutes.js';
 import { AuthService } from './services/authService.js';
 import { BookingService } from './services/bookingService.js';
 import { EventService } from './services/eventService.js';
 import { HoldService } from './services/holdService.js';
+import { TicketService } from './services/ticketService.js';
 import { WaitlistService } from './services/waitlistService.js';
+import { createTicketSigner } from './tickets/ticketCode.js';
 
 export interface AppDependencies {
   db: Database;
@@ -38,7 +41,8 @@ export function buildServices({ db, jwtSecret, now }: AppDependencies) {
   const bookings = new BookingService(db, eventRepository, bookingRepository, now);
   const holds = new HoldService(db, eventRepository, new HoldRepository(db), bookingRepository, now);
   const waitlist = new WaitlistService(db, eventRepository, new WaitlistRepository(db), holds, now);
-  return { auth, events, bookings, holds, waitlist };
+  const tickets = new TicketService(bookingRepository, createTicketSigner(jwtSecret), now);
+  return { auth, events, bookings, holds, waitlist, tickets };
 }
 
 export function createApp(deps: AppDependencies) {
@@ -65,7 +69,8 @@ export function createApp(deps: AppDependencies) {
     eventHoldRoutes(services.holds),
     eventWaitlistRoutes(services.waitlist),
   );
-  app.use('/api/bookings', authenticated, tidy, bookingRoutes(services.bookings));
+  app.use('/api/bookings', authenticated, tidy, bookingRoutes(services.bookings), bookingTicketRoutes(services.tickets));
+  app.use('/api/check-in', authenticated, checkInRoutes(services.tickets));
   app.use('/api/holds', authenticated, tidy, holdRoutes(services.holds));
   app.use('/api/waitlist', authenticated, tidy, waitlistRoutes(services.waitlist));
 

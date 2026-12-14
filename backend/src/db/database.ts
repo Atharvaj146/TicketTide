@@ -38,7 +38,8 @@ const SCHEMA = `
     total_price_cents INTEGER NOT NULL,
     status            TEXT    NOT NULL CHECK (status IN ('confirmed', 'cancelled')),
     booked_at         TEXT    NOT NULL,
-    cancelled_at      TEXT
+    cancelled_at      TEXT,
+    checked_in_at     TEXT
   );
 
   -- A hold reserves seats during checkout. Its seats are taken off sale when it
@@ -73,11 +74,23 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_holds_status_expiry ON holds(status, expires_at);
 `;
 
+/** Columns added after a table was first released, so existing database files are upgraded in place. */
+const ADDED_COLUMNS = [{ table: 'bookings', column: 'checked_in_at', definition: 'TEXT' }];
+
+/** Creates missing tables and indexes and adds missing columns. Safe to run on every start. */
+export function applySchema(db: Database): void {
+  db.exec(SCHEMA);
+  for (const { table, column, definition } of ADDED_COLUMNS) {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!columns.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
 /** Opens (or creates) the SQLite database at `path` and applies the schema. */
 export function createDatabase(path: string): Database {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON;');
-  db.exec(SCHEMA);
+  applySchema(db);
   return db;
 }

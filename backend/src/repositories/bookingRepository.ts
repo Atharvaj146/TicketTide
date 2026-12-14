@@ -20,6 +20,8 @@ export interface Booking {
   status: BookingStatus;
   bookedAt: string;
   cancelledAt: string | null;
+  /** When the ticket was scanned at the door, or null. */
+  checkedInAt: string | null;
   event: BookingEventSummary;
 }
 
@@ -31,6 +33,7 @@ interface BookingRow {
   status: BookingStatus;
   booked_at: string;
   cancelled_at: string | null;
+  checked_in_at: string | null;
   event_id: number;
   event_code: string;
   event_name: string;
@@ -52,6 +55,7 @@ const toBooking = (row: BookingRow): Booking => ({
   status: row.status,
   bookedAt: row.booked_at,
   cancelledAt: row.cancelled_at,
+  checkedInAt: row.checked_in_at,
   event: {
     id: row.event_id,
     code: row.event_code,
@@ -86,6 +90,14 @@ export class BookingRepository {
       )
       .run(data.userId, data.eventId, data.tickets, toCents(data.totalPrice), data.bookedAt.toISOString());
     return this.findById(Number(result.lastInsertRowid))!;
+  }
+
+  /** Records the door scan. Returns false if the booking was not confirmed or was already checked in. */
+  markCheckedIn(id: number, checkedInAt: Date): boolean {
+    const result = this.db
+      .prepare("UPDATE bookings SET checked_in_at = ? WHERE id = ? AND status = 'confirmed' AND checked_in_at IS NULL")
+      .run(checkedInAt.toISOString(), id);
+    return Number(result.changes) > 0;
   }
 
   /** Flips a confirmed booking to cancelled. Returns false if it was not confirmed. */

@@ -49,7 +49,7 @@ export class BookingService {
     return this.bookings.findByUser(userId);
   }
 
-  /** Cancels a booking: owner only, before the event starts, and only once. */
+  /** Cancels a booking: owner only, before the event starts, only once, and not after check-in. */
   cancel(userId: number, bookingId: number): Booking {
     return inTransaction(this.db, () => {
       const booking = this.bookings.findById(bookingId);
@@ -57,6 +57,9 @@ export class BookingService {
       if (booking.userId !== userId) throw new ForbiddenError('You can only cancel your own bookings.');
       if (booking.status === 'cancelled') {
         throw new ConflictError('ALREADY_CANCELLED', 'This booking has already been cancelled.');
+      }
+      if (booking.checkedInAt) {
+        throw new ConflictError('ALREADY_CHECKED_IN', 'This ticket has already been used at the door, so it cannot be cancelled.');
       }
 
       const now = this.now();
