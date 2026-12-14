@@ -4,6 +4,8 @@ A full-stack event ticket booking app built test-first for the Incubyte TDD kata
 Users register, browse and search upcoming events, book tickets and cancel bookings.
 Admins create, edit and delete events and release extra seats.
 
+**Live demo:** https://tickettide.vercel.app (the free API sleeps when idle, so the first visit can take up to a minute) · **How it works, in plain words:** [docs/PROJECT_EXPLAINED.md](docs/PROJECT_EXPLAINED.md)
+
 > **Branches.** The version submitted for the assessment is tagged [`assessment-submission`](https://github.com/Atharvaj146/TicketTide/tree/assessment-submission) and lives on `main`.
 > The `v2` branch keeps building on it: see [v2 features](#v2-features).
 
