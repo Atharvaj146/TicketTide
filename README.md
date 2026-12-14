@@ -10,7 +10,7 @@ Admins create, edit and delete events and release extra seats.
 | Layer | Tech |
 |---|---|
 | Backend | Node.js 24, TypeScript, Express 5, SQLite (`node:sqlite`, file-backed), JWT (`jsonwebtoken`), `bcryptjs`, `zod` |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, React Router, shadcn/ui, Motion, GSAP, Lenis, Embla Carousel, Lucide, components from Magic UI, Aceternity UI and React Bits |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, React Router, shadcn/ui, Motion, GSAP, Lenis, Embla Carousel, Lucide, react-qr-code, qr-scanner, components from Magic UI, Aceternity UI and React Bits |
 | Type | Clash Display (headlines), Satoshi (body), Geist Mono (dates, prices, ticket data) |
 | Tests | Vitest, Supertest (API), Testing Library (UI) |
 
@@ -28,11 +28,13 @@ Admins create, edit and delete events and release extra seats.
 - **Ticket selection:** an animated stepper from 1 up to the seats left, with the total updating live. The **Book** button (*Continue*) is disabled and says *Sold out* or *Event started* when booking is not possible.
 - **Checkout:** your seats are **held for 10 minutes** as soon as checkout opens, with a live countdown (amber in the last minute). Confirm to get an animated e-ticket with a booking reference (e.g. `TT-000042`). Going back releases the seats; an unpaid hold expires and the seats go back on sale.
 - **Waitlist:** when an event is sold out, or has fewer seats left than you need, join its waitlist from the event page. When seats free up (a cancellation, a released or expired hold, or the admin adding seats), the earliest person in line whose request fits gets them **held for 30 minutes**, with a *Complete booking* link and countdown in My Tickets.
+- **QR tickets:** every confirmed booking has a signed QR code (*Ticket* button in My Tickets, and on the checkout confirmation). It can be scanned once; after that the booking shows **Checked in** and can no longer be cancelled.
 - **My Tickets:** bookings shown as tickets in *Upcoming* and *Past & cancelled* tabs, with active spend. **Cancel** appears only on bookings that can still be cancelled, and asks for confirmation.
 - Responsive from 375 px phones upwards. Respects *reduced motion* settings.
 
 **Admins**
 - Add, edit and delete events, and add seats to an event.
+- **Door check-in** (`/admin/check-in`): scan tickets with the phone or laptop camera, or type the code. A big green *Admitted · Admit 2* or a red reason (*Already used* with the time, *Cancelled ticket*, *Invalid ticket*), plus the last five scans. The camera needs HTTPS or localhost.
 - Admins cannot self-register: the admin account comes from `ADMIN_EMAIL` / `ADMIN_PASSWORD` and is created when the server starts.
 
 ### Business rules (all enforced in the backend and covered by tests)
@@ -45,6 +47,7 @@ Admins create, edit and delete events and release extra seats.
 | Booking record | Stores user, event, tickets, total price (price at booking time × tickets), booked-at time and status `confirmed` / `cancelled`. A later price change does not affect existing bookings. |
 | Seat holds | A hold takes its seats off sale at once and keeps the price at that moment. It lasts 10 minutes and never past the event start. One active hold per user per event (a new one replaces the old). Confirming after expiry → `409 HOLD_EXPIRED`; confirming or releasing twice → `409 HOLD_NOT_ACTIVE`; only the owner can see or use it (`403`). |
 | Waitlist | Join only when fewer seats are free than you need (`400 SEATS_AVAILABLE` otherwise) and before the event starts; one open place per user per event (`409 ALREADY_ON_WAITLIST`). Free seats go to the earliest entry that fits; someone needing more seats keeps their place. An offer is a 30-minute hold: confirmed → `booked`, not confirmed in time → `missed` and the seats pass to the next person. Leave only while waiting (`409 NOT_WAITING`). |
+| Tickets and check-in | A ticket code is `TT1.<bookingId>.<signature>`: an HMAC-SHA256 signature, so codes cannot be forged or edited, and they carry no personal data. Only the owner can get a booking's code, and not for a cancelled booking (`409 BOOKING_CANCELLED`). Check-in is for admins only and admits a ticket once: a second scan → `409 ALREADY_CHECKED_IN` with the time it was used; forged, altered or unknown codes → `400 INVALID_TICKET`; cancelled → `409 TICKET_CANCELLED`. A single conditional update means two scanners can't both admit the same ticket. A checked-in booking can't be cancelled (`409 ALREADY_CHECKED_IN`). |
 | Cancellation | Only the booking's owner (`403` for anyone else, including admins), only before the event starts (`400 EVENT_STARTED`), only once (`409 ALREADY_CANCELLED`). Returns the tickets to the event. |
 
 Housekeeping runs lazily: before any request that reads or changes seats, timed-out holds give their seats back and free seats are offered to waitlists, in one transaction. So freed seats always reach the waitlist before anyone else can see or take them, no background job is needed, and tests control time with the injectable clock.
@@ -71,7 +74,7 @@ npm run dev
 |---|---|---|
 | `PORT` | `4000` | API port |
 | `DATABASE_PATH` | `./data/events.db` | SQLite file (created automatically) |
-| `JWT_SECRET` | random per start | Token signing secret. Set this, or tokens stop working after a restart |
+| `JWT_SECRET` | random per start | Token signing secret; ticket QR codes are signed with a key derived from it. Set this, or logins and QR codes stop working after a restart |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@example.com` / `Admin@12345` | Admin account created on start-up |
 | `CORS_ORIGIN` | `http://localhost:5173` | Allowed browser origin |
 
@@ -98,7 +101,7 @@ cd frontend && npm test
 
 ## Test report
 
-**Backend: 116 tests passing, 98.6 % statement / 99.5 % line coverage. Frontend: 31 tests passing.**
+**Backend: 139 tests passing, 98.7 % statement / 99.6 % line coverage. Frontend: 37 tests passing.**
 The full output, with every test name and the coverage table, is in [`docs/test-report.md`](docs/test-report.md).
 
 API tests go through HTTP with Supertest against a real SQLite database (a fresh in-memory instance per test). An injectable clock lets tests move time forward to check the "event started" rules deterministically.
@@ -131,6 +134,8 @@ Errors are always shaped as `{ "error": { "code": "...", "message": "...", "deta
 | DELETE | `/api/waitlist/:id` | Owner | Leave the queue while waiting |
 | GET | `/api/bookings/me` | User | The caller's bookings, newest first |
 | POST | `/api/bookings/:id/cancel` | Owner | Cancels and returns seats |
+| GET | `/api/bookings/:id/ticket` | Owner | `{ bookingId, code }`: the signed code shown as the QR |
+| POST | `/api/check-in` | Admin | `{ "code": "TT1.42.…" }` → the booking, now with `checkedInAt` |
 
 Categories: `concert`, `conference`, `sports`, `theatre`, `comedy`, `festival`, `workshop`, `other`.
 Search dates accept ISO date-times or plain `YYYY-MM-DD`. A plain `to` date includes that whole day (UTC).
@@ -142,10 +147,11 @@ Search dates accept ISO date-times or plain `YYYY-MM-DD`. A plain `to` date incl
 ```
 backend/src
 ├── app.ts               composition root: repositories → services → routes
-├── db/                  schema + transaction helper
+├── db/                  schema (upgrades existing files in place) + transaction helper
 ├── repositories/        all SQL (User, Event, Booking, Hold, Waitlist)
-├── services/            business rules (Auth, Event, Booking, Hold, Waitlist); no HTTP knowledge
+├── services/            business rules (Auth, Event, Booking, Hold, Waitlist, Ticket); no HTTP knowledge
 ├── routes/              thin Express handlers: validate → call service → respond
+├── tickets/             ticket-code signing and verification
 ├── middleware/          JWT auth, admin guard, housekeeping (expire holds, offer seats), error → JSON
 └── validation/          zod request schemas
 ```
@@ -164,7 +170,7 @@ Every v2 feature builds on the same idea, the seat hold, and is developed test-f
 |---|---|---|---|
 | 1 | **Seat holds** (10-minute reservation during checkout) | Seats can't be taken by someone else while you pay; unpaid seats return automatically | ✅ Done |
 | 2 | **Waitlist** | Sold-out events: when seats free up, the next person in line is offered them as a 30-minute hold | ✅ Done |
-| 3 | **QR tickets + door check-in** | Signed QR codes; staff scan at the door, and copied or reused tickets are rejected | Planned |
+| 3 | **QR tickets + door check-in** | Signed QR codes; staff scan at the door, and copied or reused tickets are rejected | ✅ Done |
 | 4 | **AI search** | "comedy this weekend under ₹1000" becomes checked filters for the normal search, with a keyword fallback | Planned |
 | 5 | **AI agent access (MCP)** | Claude or ChatGPT can find events and hold seats; a person always confirms the purchase in the app | Planned |
 
