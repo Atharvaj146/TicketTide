@@ -12,7 +12,7 @@ export function bookingAvailability(event: EventItem, now: Date): Availability {
 }
 
 export function canCancel(booking: Booking, now: Date): boolean {
-  return booking.status === 'confirmed' && !hasStarted(booking.event.startsAt, now)
+  return booking.status === 'confirmed' && !booking.checkedInAt && !hasStarted(booking.event.startsAt, now)
 }
 
 const wholeRupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })

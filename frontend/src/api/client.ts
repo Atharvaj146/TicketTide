@@ -9,15 +9,17 @@ export const tokenStore = {
   clear: () => localStorage.removeItem(TOKEN_KEY),
 }
 
-/** An error returned by the API, carrying its machine-readable code. */
+/** An error returned by the API, carrying its machine-readable code and any details. */
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
+  readonly details: unknown
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details?: unknown) {
     super(message)
     this.status = status
     this.code = code
+    this.details = details
   }
 }
 
@@ -39,7 +41,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const body = await response.json().catch(() => ({}))
   if (!response.ok) {
     if (response.status === 401 && token) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
-    throw new ApiError(response.status, body?.error?.code ?? 'UNKNOWN', body?.error?.message ?? 'Request failed.')
+    throw new ApiError(response.status, body?.error?.code ?? 'UNKNOWN', body?.error?.message ?? 'Request failed.', body?.error?.details)
   }
   return body as T
 }
@@ -72,6 +74,8 @@ export const api = {
   joinWaitlist: (eventId: number, tickets: number) => post<WaitlistEntry>(`/events/${eventId}/waitlist`, { tickets }),
   myWaitlist: () => request<WaitlistEntry[]>('/waitlist/me'),
   leaveWaitlist: (entryId: number) => request<WaitlistEntry>(`/waitlist/${entryId}`, { method: 'DELETE' }),
+  getTicket: (bookingId: number) => request<{ bookingId: number; code: string }>(`/bookings/${bookingId}/ticket`),
+  checkIn: (code: string) => post<Booking>('/check-in', { code }),
   myBookings: () => request<Booking[]>('/bookings/me'),
   cancelBooking: (id: number) => post<Booking>(`/bookings/${id}/cancel`),
 }

@@ -5,12 +5,14 @@ import { toast } from 'sonner'
 import { api, ApiError } from '../api/client'
 import type { Booking, WaitlistEntry } from '../api/types'
 import { BookingCard } from '../components/booking/BookingCard'
+import { TicketQr } from '../components/booking/TicketQr'
 import { WaitlistCard } from '../components/booking/WaitlistCard'
 import { EmptyState } from '../components/events/EventSkeleton'
 import { WordReveal } from '../components/motion/primitives'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '../components/ui/dialog'
 import { Skeleton } from '../components/ui/skeleton'
 import { canCancel, formatPrice } from '../lib/eventRules'
+import { bookingReference, dateParts } from '../lib/format'
 import { cn } from '../lib/utils'
 import { useNow } from '../lib/useNow'
 
@@ -25,6 +27,7 @@ export function MyTicketsPage() {
   const [tab, setTab] = useState<Tab>('upcoming')
   const [pending, setPending] = useState<Booking | null>(null)
   const [cancelling, setCancelling] = useState(false)
+  const [showing, setShowing] = useState<Booking | null>(null)
 
   const load = useCallback(async () => {
     api.myWaitlist().then(setWaitlist, () => setWaitlist([]))
@@ -119,11 +122,31 @@ export function MyTicketsPage() {
         ) : (
           shown.map((booking, i) => (
             <motion.div key={booking.id} layout initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
-              <BookingCard booking={booking} now={now} onCancel={setPending} busy={cancelling && pending?.id === booking.id} />
+              <BookingCard booking={booking} now={now} onCancel={setPending} onShowTicket={setShowing} busy={cancelling && pending?.id === booking.id} />
             </motion.div>
           ))
         )}
       </section>
+
+      <Dialog open={Boolean(showing)} onOpenChange={(open) => !open && setShowing(null)}>
+        <DialogContent className="border-white/10 bg-panel text-center">
+          {showing && (
+            <>
+              <DialogTitle className="font-display text-2xl">{showing.event.name}</DialogTitle>
+              <DialogDescription>
+                Admit {showing.tickets} · {dateParts(showing.event.startsAt).long} · {dateParts(showing.event.startsAt).time}
+              </DialogDescription>
+              <div className="my-2 flex justify-center"><TicketQr bookingId={showing.id} size={220} /></div>
+              <p className="font-mono text-sm text-white/70">{bookingReference(showing.id)}</p>
+              <p className="text-xs text-white/45">
+                {showing.checkedInAt
+                  ? `Checked in at ${dateParts(showing.checkedInAt).time}. This ticket can't be used again.`
+                  : 'Show this code at the door. It can be scanned once.'}
+              </p>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={Boolean(pending)} onOpenChange={(open) => !open && !cancelling && setPending(null)}>
         <DialogContent className="border-white/10 bg-panel">

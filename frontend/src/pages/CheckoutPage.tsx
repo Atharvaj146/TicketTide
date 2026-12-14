@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import type { Booking, EventItem, Hold } from '../api/types'
-import { Barcode, TicketStub } from '../components/booking/TicketStub'
+import { TicketQr } from '../components/booking/TicketQr'
+import { TicketStub } from '../components/booking/TicketStub'
 import { EmptyState } from '../components/events/EventSkeleton'
 import { Skeleton } from '../components/ui/skeleton'
 import { eventImage } from '../lib/eventImages'
@@ -116,7 +117,7 @@ export function CheckoutPage() {
                 <Check className="size-8" strokeWidth={3} />
               </motion.span>
               <h1 className="mt-6 font-display text-5xl font-semibold tracking-tight text-white sm:text-6xl">You&apos;re going.</h1>
-              <p className="mt-3 text-white/55">Your tickets are confirmed and saved to My Tickets.</p>
+              <p className="mt-3 text-white/55">Your tickets are confirmed and saved to My Tickets. Show the QR code at the door.</p>
             </div>
             <motion.div initial={{ rotateX: 70, opacity: 0 }} animate={{ rotateX: 0, opacity: 1 }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1], delay: 0.25 }} style={{ transformPerspective: 1200 }}>
               <TicketStub
@@ -132,7 +133,7 @@ export function CheckoutPage() {
                   <div className="space-y-4">
                     <p className="font-mono text-[10px] tracking-[0.25em] text-white/40">BOOKING REF</p>
                     <p className="font-mono text-lg text-white">{bookingReference(booking.id)}</p>
-                    <Barcode value={bookingReference(booking.id)} />
+                    <TicketQr bookingId={booking.id} size={112} />
                     <p className="font-mono text-sm text-lime">{formatPrice(booking.totalPrice)}</p>
                   </div>
                 }

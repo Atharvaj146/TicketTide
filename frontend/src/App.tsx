@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
 import { AppShell, RequireAuth } from './components/layout/AppShell'
 import { AdminPage } from './pages/AdminPage'
+import { CheckInPage } from './pages/CheckInPage'
 import { AuthPage } from './pages/AuthPage'
 import { CheckoutPage } from './pages/CheckoutPage'
 import { DiscoverPage } from './pages/DiscoverPage'
@@ -23,6 +24,7 @@ export default function App() {
             <Route path="/checkout/:id" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
             <Route path="/bookings" element={<RequireAuth><MyTicketsPage /></RequireAuth>} />
             <Route path="/admin" element={<RequireAuth adminOnly><main className="mx-auto max-w-7xl px-5 pt-32 sm:px-8"><AdminPage /></main></RequireAuth>} />
+            <Route path="/admin/check-in" element={<RequireAuth adminOnly><CheckInPage /></RequireAuth>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

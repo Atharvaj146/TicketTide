@@ -31,7 +31,12 @@ export function Navbar() {
     ? [
         { to: '/events', label: 'Discover' },
         { to: '/bookings', label: 'My Tickets' },
-        ...(user.role === 'admin' ? [{ to: '/admin', label: 'Admin' }] : []),
+        ...(user.role === 'admin'
+          ? [
+              { to: '/admin', label: 'Admin' },
+              { to: '/admin/check-in', label: 'Check-in' },
+            ]
+          : []),
       ]
     : []
 
@@ -46,7 +51,7 @@ export function Navbar() {
         <Logo />
         <div className="hidden items-center gap-8 md:flex">
           {links.map((link) => (
-            <NavLink key={link.to} to={link.to} className={linkClass}>
+            <NavLink key={link.to} to={link.to} end className={linkClass}>
               {link.label}
             </NavLink>
           ))}
