@@ -32,3 +32,16 @@ export interface Booking {
   cancelledAt: string | null
   event: Pick<EventItem, 'id' | 'code' | 'name' | 'venue' | 'category' | 'startsAt'>
 }
+
+/** Seats reserved during checkout until `expiresAt`. */
+export interface Hold {
+  id: number
+  userId: number
+  tickets: number
+  totalPrice: number
+  status: 'active' | 'confirmed' | 'released' | 'expired'
+  createdAt: string
+  expiresAt: string
+  bookingId: number | null
+  event: Pick<EventItem, 'id' | 'code' | 'name' | 'venue' | 'category' | 'startsAt'>
+}

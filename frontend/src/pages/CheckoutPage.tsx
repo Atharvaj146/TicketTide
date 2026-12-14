@@ -1,52 +1,85 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, Check, Loader2, ShieldCheck } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowLeft, Check, Loader2, RotateCcw, ShieldCheck, Timer } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
-import type { Booking, EventItem } from '../api/types'
+import type { Booking, EventItem, Hold } from '../api/types'
 import { Barcode, TicketStub } from '../components/booking/TicketStub'
 import { EmptyState } from '../components/events/EventSkeleton'
 import { Skeleton } from '../components/ui/skeleton'
 import { eventImage } from '../lib/eventImages'
-import { bookingAvailability, formatPrice } from '../lib/eventRules'
+import { formatPrice } from '../lib/eventRules'
+import { holdCountdown } from '../lib/hold'
 import { bookingReference, dateParts } from '../lib/format'
 import { useNow } from '../lib/useNow'
 
-/** Review the order, confirm, and receive an e-ticket. */
+/** Holds the seats for 10 minutes, then confirms them into a booking and shows the e-ticket. */
 export function CheckoutPage() {
   const { id } = useParams()
   const [params] = useSearchParams()
-  const now = useNow()
+  const now = useNow(1000)
   const [event, setEvent] = useState<EventItem | null>(null)
+  const [hold, setHold] = useState<Hold | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [holding, setHolding] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [booking, setBooking] = useState<Booking | null>(null)
   const tickets = Math.max(1, Math.floor(Number(params.get('tickets')) || 1))
+  const eventId = Number(id)
+
+  // Reserves the seats. A repeat call replaces the previous hold on the server, so it is safe to retry.
+  const placeHold = useCallback(async (isCurrent: () => boolean = () => true) => {
+    setHolding(true)
+    setError(null)
+    try {
+      const placed = await api.holdSeats(eventId, tickets)
+      if (isCurrent()) setHold(placed)
+    } catch (err) {
+      if (isCurrent()) setError(err instanceof ApiError ? err.message : 'Could not reserve your seats. Please try again.')
+    } finally {
+      if (isCurrent()) setHolding(false)
+    }
+  }, [eventId, tickets])
 
   useEffect(() => {
-    api.getEvent(Number(id)).then(setEvent, (err) => setError(err instanceof ApiError ? err.message : 'Could not load this event.'))
-  }, [id])
+    let current = true
+    api.getEvent(eventId).then(
+      (loaded) => current && setEvent(loaded),
+      (err) => current && setError(err instanceof ApiError ? err.message : 'Could not load this event.'),
+    )
+    void placeHold(() => current)
+    return () => {
+      current = false
+    }
+  }, [eventId, placeHold])
 
   async function confirm() {
+    if (!hold) return
     setSubmitting(true)
     setError(null)
     try {
-      setBooking(await api.bookTickets(Number(id), tickets))
+      setBooking(await api.confirmHold(hold.id))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Booking failed. Please try again.')
-      api.getEvent(Number(id)).then(setEvent, () => undefined)
+      if (err instanceof ApiError && err.code === 'HOLD_EXPIRED') setHold({ ...hold, status: 'expired' })
     } finally {
       setSubmitting(false)
     }
+  }
+
+  /** Gives the seats back straight away when the buyer leaves checkout. */
+  function releaseHold() {
+    if (hold?.status === 'active' && !booking) void api.releaseHold(hold.id).catch(() => undefined)
   }
 
   if (!event && !error) return <main className="mx-auto max-w-5xl px-5 pt-32"><Skeleton className="h-96 rounded-3xl bg-white/[0.04]" /></main>
   if (!event) return <main className="mx-auto max-w-3xl px-5 pt-40"><EmptyState title="Event not found" hint={error ?? ''} /></main>
 
   const date = dateParts(event.startsAt)
-  const total = Math.round(event.price * tickets * 100) / 100
-  const availability = bookingAvailability(event, now)
-  const tooMany = tickets > event.seatsAvailable
+  const total = hold ? hold.totalPrice : Math.round(event.price * tickets * 100) / 100
+  const countdown = hold ? holdCountdown(hold.expiresAt, now) : null
+  const expired = hold !== null && (hold.status === 'expired' || countdown!.expired)
+  const canConfirm = hold !== null && !expired && !submitting
 
   return (
     <main className="mx-auto max-w-5xl px-5 pt-32 sm:px-8">
@@ -87,7 +120,7 @@ export function CheckoutPage() {
           </motion.section>
         ) : (
           <motion.section key="review" exit={{ opacity: 0, y: -20 }} className="space-y-8">
-            <Link to={`/events/${event.id}`} className="inline-flex items-center gap-2 text-sm text-white/60 hover:text-white"><ArrowLeft className="size-4" /> Back to event</Link>
+            <Link to={`/events/${event.id}`} onClick={releaseHold} className="inline-flex items-center gap-2 text-sm text-white/60 hover:text-white"><ArrowLeft className="size-4" /> Back to event</Link>
             <h1 className="font-display text-5xl font-semibold tracking-tight text-white sm:text-6xl">Checkout</h1>
             <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
               <div className="flex gap-5 rounded-3xl border border-white/[0.08] bg-panel p-5">
@@ -100,18 +133,29 @@ export function CheckoutPage() {
                 </div>
               </div>
               <div className="space-y-5 rounded-3xl border border-white/[0.08] bg-panel p-6">
+                {holding && <p className="flex items-center gap-2 font-mono text-sm text-white/60"><Loader2 className="size-4 animate-spin" /> Reserving your seats…</p>}
+                {countdown && !expired && (
+                  <div role="timer" aria-live="off" className={`flex items-center justify-between rounded-2xl border px-4 py-3 ${countdown.urgent ? 'animate-pulse border-amber-400/40 bg-amber-400/10 text-amber-200' : 'border-lime/30 bg-lime/10 text-lime'}`}>
+                    <span className="flex items-center gap-2 text-sm"><Timer className="size-4" /> {hold!.tickets} seat(s) held for you</span>
+                    <span className="font-mono text-lg tabular-nums">{countdown.label}</span>
+                  </div>
+                )}
+                {expired && (
+                  <div role="alert" className="space-y-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
+                    <p>Your 10-minute hold ran out, so the seats went back on sale.</p>
+                    <button type="button" onClick={() => void placeHold()} className="inline-flex items-center gap-2 font-semibold text-white hover:underline"><RotateCcw className="size-4" /> Hold seats again</button>
+                  </div>
+                )}
                 <dl className="space-y-3 font-mono text-sm">
-                  <div className="flex justify-between text-white/60"><dt>{tickets} × {formatPrice(event.price)}</dt><dd>{formatPrice(total)}</dd></div>
+                  <div className="flex justify-between text-white/60"><dt>{tickets} × {formatPrice(total / tickets)}</dt><dd>{formatPrice(total)}</dd></div>
                   <div className="flex justify-between text-white/60"><dt>Booking fee</dt><dd>₹0</dd></div>
                   <div className="flex justify-between border-t border-white/10 pt-3 text-base text-white"><dt>Total</dt><dd className="text-lime">{formatPrice(total)}</dd></div>
                 </dl>
-                {error && <p role="alert" className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>}
-                {!availability.canBook && <p role="alert" className="text-sm text-amber-300">{availability.reason} — this event can&apos;t be booked.</p>}
-                {availability.canBook && tooMany && <p role="alert" className="text-sm text-amber-300">Only {event.seatsAvailable} seat(s) left. Go back and choose fewer tickets.</p>}
-                <button type="button" onClick={confirm} disabled={submitting || !availability.canBook || tooMany} className="flex w-full items-center justify-center gap-2 rounded-full bg-lime px-6 py-4 font-semibold text-black transition hover:shadow-[0_0_40px_-8px] hover:shadow-lime disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none">
+                {error && !expired && <p role="alert" className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>}
+                <button type="button" onClick={confirm} disabled={!canConfirm} className="flex w-full items-center justify-center gap-2 rounded-full bg-lime px-6 py-4 font-semibold text-black transition hover:shadow-[0_0_40px_-8px] hover:shadow-lime disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none">
                   {submitting && <Loader2 className="size-4 animate-spin" />} Confirm booking
                 </button>
-                <p className="flex items-center gap-2 text-xs text-white/40"><ShieldCheck className="size-4" /> Confirms instantly. No card needed. Cancel any time before the event starts.</p>
+                <p className="flex items-center gap-2 text-xs text-white/40"><ShieldCheck className="size-4" /> Your seats are reserved while you check out. No card needed. Cancel any time before the event starts.</p>
               </div>
             </div>
           </motion.section>
