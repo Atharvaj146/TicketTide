@@ -45,7 +45,10 @@ export class OpenRouterSearchInterpreter implements SearchInterpreter {
       }),
       signal: AbortSignal.timeout(this.timeoutMs),
     });
-    if (!response.ok) throw new Error(`OpenRouter returned HTTP ${response.status}.`);
+    if (!response.ok) {
+      const detail = await response.json().then((body: { error?: { message?: string } }) => body.error?.message, () => undefined);
+      throw new Error(`OpenRouter returned HTTP ${response.status}${detail ? `: ${detail}` : '.'}`);
+    }
 
     const choice = ((await response.json()) as ChatCompletion).choices?.[0];
     if (choice?.error) throw new Error(`OpenRouter provider error: ${choice.error.message ?? choice.error.code}`);

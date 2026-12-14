@@ -34,7 +34,8 @@ describe('OpenRouterSearchInterpreter', () => {
   });
 
   it('throws on an HTTP error (for example a bad key), so the caller falls back to keyword search', async () => {
-    await expect(interpreter(fakeFetch({ error: { message: 'Invalid API key' } }, 401)).interpret('x', today)).rejects.toThrow(/401/);
+    // OpenRouter's own message is kept, so the server log says why (bad key, no credits, ...).
+    await expect(interpreter(fakeFetch({ error: { message: 'Invalid API key' } }, 401)).interpret('x', today)).rejects.toThrow(/401.*Invalid API key/);
   });
 
   it('throws when the reply was cut off or filtered', async () => {

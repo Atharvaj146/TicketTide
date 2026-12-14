@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchInterpreter } from '../src/ai/searchInterpreter.js';
 import { bearer, createEvent, setupWithUsers, TestClock, type TestApp } from './helpers.js';
 
@@ -10,6 +10,7 @@ import { bearer, createEvent, setupWithUsers, TestClock, type TestApp } from './
  * a keyword search, so search always works.
  */
 describe('AI search — GET /api/events/ai-search', () => {
+  afterEach(() => vi.restoreAllMocks());
   let app: TestApp;
   let clock: TestClock;
   let userToken: string;
@@ -90,13 +91,16 @@ describe('AI search — GET /api/events/ai-search', () => {
     expect((await search('Rock')).body.source).toBe('keyword');
   });
 
-  it('falls back when the AI call fails', async () => {
+  it('falls back when the AI call fails, and logs why for the operator', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     interpret.mockRejectedValue(new Error('network down'));
 
     const res = await search('Rock');
 
     expect(res.status).toBe(200);
     expect(res.body.source).toBe('keyword');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('network down'));
+    warn.mockRestore();
   });
 
   it('falls back when no AI is configured', async () => {

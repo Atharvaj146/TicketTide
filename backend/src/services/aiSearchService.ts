@@ -83,7 +83,9 @@ export class AiSearchService {
     let filters: SearchFilterStrings;
     try {
       filters = toFilterStrings(aiFiltersSchema.parse(await this.interpreter.interpret(query, this.now())));
-    } catch {
+    } catch (error) {
+      // Logged for whoever runs the server (bad key, no credits, invalid output...); users just get keyword search.
+      console.warn(`AI search failed: ${(error instanceof Error ? error.message : String(error)).slice(0, 500)}`);
       return this.keywordSearch(query, 'The AI could not read that request, so this is a keyword search.');
     }
 
